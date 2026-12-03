@@ -19,9 +19,10 @@ package uk.gov.hmrc.vapingdutyfinance.models
 import play.api.libs.json.{Format, JsError, JsResult, JsString, JsSuccess, JsValue}
 
 enum MainTransactionType(val code: String, val description: String):
-  case PaymentOnAccount extends MainTransactionType("0060", "Payment on Account")
-  case Return extends MainTransactionType("4060", "Return")
+  case PaymentOnAccount    extends MainTransactionType("0060", "Payment on Account")
+  case Return              extends MainTransactionType("4060", "Return")
   case LatePaymentInterest extends MainTransactionType("4061", "Late Payment Interest")
+  case CentralAssessment   extends MainTransactionType("4062", "Central Assessment")
 
 object MainTransactionType {
   def fromCode(code: String): Option[MainTransactionType] = values.find(_.code == code)
@@ -34,6 +35,7 @@ object MainTransactionType {
         case "PaymentOnAccount"    => JsSuccess(MainTransactionType.PaymentOnAccount)
         case "Return"              => JsSuccess(MainTransactionType.Return)
         case "LatePaymentInterest" => JsSuccess(MainTransactionType.LatePaymentInterest)
+        case "CentralAssessment"   => JsSuccess(MainTransactionType.CentralAssessment)
         case other                 => JsError(s"Unknown MainTransactionType: $other")
       }
 

@@ -471,6 +471,48 @@ class FinancialDataServiceSpec extends SpecBase {
         }
       }
 
+      "carry through mainTransaction for a central assessment charge with no special bucketing" in {
+
+        val centralAssessmentChargeReference = "XC001286394840"
+        val centralAssessmentAmount = BigDecimal("3000.0")
+        val pastDate = LocalDate.now(clock).minusDays(10)
+
+        val docWithCentralAssessment = testDocWithOutstanding.copy(
+          chargeReferenceNumber = Some(centralAssessmentChargeReference),
+          documentTotalAmount = Some(centralAssessmentAmount),
+          documentOutstandingAmount = Some(centralAssessmentAmount),
+          lineItemDetails = Some(Seq(
+            testDocWithOutstanding.lineItemDetails.get.head.copy(
+              mainTransaction = Some(MainTransactionType.CentralAssessment.code),
+              netDueDate = Some(pastDate),
+              amount = Some(centralAssessmentAmount)
+            )
+          ))
+        )
+
+        val response = testResponse.copy(
+          success = testResponse.success.copy(
+            financialData = testResponse.success.financialData.map(fd =>
+              fd.copy(documentDetails = Some(Seq(docWithCentralAssessment)))
+            )
+          )
+        )
+
+        when(mockConnector.getFinancialData(any(), any(), any())(using any()))
+          .thenReturn(Future.successful(response))
+
+        whenReady(service.getPayments(testVpdId, Some(LocalDate.of(2024, 1, 1)), Some(LocalDate.of(2024, 12, 31)))) { result =>
+          result.outstanding must have size 1
+          result.outstanding.head.chargeReference mustBe Some(centralAssessmentChargeReference)
+          result.outstanding.head.amountDue mustBe centralAssessmentAmount
+          result.outstanding.head.dueDate mustBe Some(pastDate)
+          result.outstanding.head.mainTransaction mustBe MainTransactionType.CentralAssessment
+          result.outstanding.head.status mustBe PaymentStatus.Overdue
+          result.paymentOnAccount mustBe empty
+          result.cleared mustBe empty
+        }
+      }
+
       "treat payment on account with VPD contract object as payment on account" in {
         val response = testResponse.copy(
           success = testResponse.success.copy(
