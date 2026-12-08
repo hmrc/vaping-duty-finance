@@ -129,7 +129,9 @@ trait TestData {
     amountDue = BigDecimal("100.0"),
     dueDate = Some(LocalDate.of(2026, 10, 1)),
     status = PaymentStatus.Due,
-    mainTransaction = MainTransactionType.Return
+    mainTransaction = MainTransactionType.Return,
+    periodKey = testDocWithOutstanding.lineItemDetails.flatMap(_.headOption).flatMap(_.periodKey),
+    periodFromDate = testDocWithOutstanding.lineItemDetails.flatMap(_.headOption).flatMap(_.periodFromDate)
   )
   
   val testPaymentOnAccount: PaymentOnAccount = PaymentOnAccount(

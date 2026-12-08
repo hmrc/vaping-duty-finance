@@ -508,8 +508,69 @@ class FinancialDataServiceSpec extends SpecBase {
           result.outstanding.head.dueDate mustBe Some(pastDate)
           result.outstanding.head.mainTransaction mustBe MainTransactionType.CentralAssessment
           result.outstanding.head.status mustBe PaymentStatus.Overdue
+          result.outstanding.head.periodKey mustBe testDocWithOutstanding.lineItemDetails.get.head.periodKey
+          result.outstanding.head.periodFromDate mustBe testDocWithOutstanding.lineItemDetails.get.head.periodFromDate
           result.paymentOnAccount mustBe empty
           result.cleared mustBe empty
+        }
+      }
+
+      "carry through the period key and period from date of the first line item on an outstanding payment" in {
+        val periodKey = "26KK"
+        val periodFromDate = LocalDate.of(2026, 11, 1)
+        val docWithPeriod = testDocWithOutstanding.copy(
+          lineItemDetails = Some(Seq(
+            testDocWithOutstanding.lineItemDetails.get.head.copy(
+              periodKey = Some(periodKey),
+              periodFromDate = Some(periodFromDate)
+            )
+          ))
+        )
+
+        val response = testResponse.copy(
+          success = testResponse.success.copy(
+            financialData = testResponse.success.financialData.map(fd =>
+              fd.copy(documentDetails = Some(Seq(docWithPeriod)))
+            )
+          )
+        )
+
+        when(mockConnector.getFinancialData(any(), any(), any())(using any()))
+          .thenReturn(Future.successful(response))
+
+        whenReady(service.getPayments(testVpdId, Some(LocalDate.of(2024, 1, 1)), Some(LocalDate.of(2024, 12, 31)))) { result =>
+          result.outstanding must have size 1
+          result.outstanding.head.periodKey mustBe Some(periodKey)
+          result.outstanding.head.periodFromDate mustBe Some(periodFromDate)
+        }
+      }
+
+      "leave the period key and period from date empty when the first line item has no period" in {
+        val docWithoutPeriod = testDocWithOutstanding.copy(
+          lineItemDetails = Some(Seq(
+            testDocWithOutstanding.lineItemDetails.get.head.copy(
+              periodKey = None,
+              periodFromDate = None
+            )
+          ))
+        )
+
+        val response = testResponse.copy(
+          success = testResponse.success.copy(
+            financialData = testResponse.success.financialData.map(fd =>
+              fd.copy(documentDetails = Some(Seq(docWithoutPeriod)))
+            )
+          )
+        )
+
+        when(mockConnector.getFinancialData(any(), any(), any())(using any()))
+          .thenReturn(Future.successful(response))
+
+        whenReady(service.getPayments(testVpdId, Some(LocalDate.of(2024, 1, 1)), Some(LocalDate.of(2024, 12, 31)))) { result =>
+          result.outstanding must have size 1
+          result.outstanding.head.chargeReference mustBe testDocWithOutstanding.chargeReferenceNumber
+          result.outstanding.head.periodKey mustBe None
+          result.outstanding.head.periodFromDate mustBe None
         }
       }
 
