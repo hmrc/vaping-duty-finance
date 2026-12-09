@@ -24,15 +24,17 @@ class MainTransactionTypeSpec extends SpecBase {
   private val CENTRAL_ASSESSMENT_CODE = "4062"
   private val CENTRAL_ASSESSMENT_DESCRIPTION = "Central Assessment"
   private val CENTRAL_ASSESSMENT_JSON = "CentralAssessment"
+  private val CENTRAL_ASSESSMENT_INTEREST_CODE = "4063"
   private val UNKNOWN_CODE = "9999"
   private val UNKNOWN_JSON = "UnknownTransactionType"
   private val NON_STRING_JSON = 4062
 
   private val expectedCodes: Map[MainTransactionType, String] = Map(
-    MainTransactionType.PaymentOnAccount    -> "0060",
-    MainTransactionType.Return              -> "4060",
-    MainTransactionType.LatePaymentInterest -> "4061",
-    MainTransactionType.CentralAssessment   -> CENTRAL_ASSESSMENT_CODE
+    MainTransactionType.PaymentOnAccount          -> "0060",
+    MainTransactionType.Return                    -> "4060",
+    MainTransactionType.LatePaymentInterest       -> "4061",
+    MainTransactionType.CentralAssessment         -> CENTRAL_ASSESSMENT_CODE,
+    MainTransactionType.CentralAssessmentInterest -> CENTRAL_ASSESSMENT_INTEREST_CODE
   )
 
   "MainTransactionType" - {
