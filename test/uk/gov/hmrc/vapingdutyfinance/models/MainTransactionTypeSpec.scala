@@ -25,6 +25,8 @@ class MainTransactionTypeSpec extends SpecBase {
   private val CENTRAL_ASSESSMENT_DESCRIPTION = "Central Assessment"
   private val CENTRAL_ASSESSMENT_JSON = "CentralAssessment"
   private val CENTRAL_ASSESSMENT_INTEREST_CODE = "4063"
+  private val CENTRAL_ASSESSMENT_INTEREST_DESCRIPTION = "Central Assessment Interest"
+  private val CENTRAL_ASSESSMENT_INTEREST_JSON = "CentralAssessmentInterest"
   private val UNKNOWN_CODE = "9999"
   private val UNKNOWN_JSON = "UnknownTransactionType"
   private val NON_STRING_JSON = 4062
@@ -37,11 +39,18 @@ class MainTransactionTypeSpec extends SpecBase {
     MainTransactionType.CentralAssessmentInterest -> CENTRAL_ASSESSMENT_INTEREST_CODE
   )
 
+  private val expectedDescriptions: Map[MainTransactionType, String] = Map(
+    MainTransactionType.PaymentOnAccount          -> "Payment on Account",
+    MainTransactionType.Return                    -> "Return",
+    MainTransactionType.LatePaymentInterest       -> "Late Payment Interest",
+    MainTransactionType.CentralAssessment         -> CENTRAL_ASSESSMENT_DESCRIPTION,
+    MainTransactionType.CentralAssessmentInterest -> CENTRAL_ASSESSMENT_INTEREST_DESCRIPTION
+  )
+
   "MainTransactionType" - {
 
-    "CentralAssessment must have code 4062 and description 'Central Assessment'" in {
-      MainTransactionType.CentralAssessment.code mustBe CENTRAL_ASSESSMENT_CODE
-      MainTransactionType.CentralAssessment.description mustBe CENTRAL_ASSESSMENT_DESCRIPTION
+    "all must contain every transaction type with its expected description" in {
+      MainTransactionType.all.map(t => t -> t.description).toMap mustBe expectedDescriptions
     }
 
     "all must contain every transaction type with its expected code" in {
@@ -61,12 +70,17 @@ class MainTransactionTypeSpec extends SpecBase {
     }
 
     "format" - {
-      "must write CentralAssessment as its name" in {
-        Json.toJson(MainTransactionType.CentralAssessment) mustBe JsString(CENTRAL_ASSESSMENT_JSON)
-      }
+      Seq(
+        MainTransactionType.CentralAssessment         -> CENTRAL_ASSESSMENT_JSON,
+        MainTransactionType.CentralAssessmentInterest -> CENTRAL_ASSESSMENT_INTEREST_JSON
+      ).foreach { (transactionType, json) =>
+        s"must write $transactionType as its name" in {
+          Json.toJson(transactionType) mustBe JsString(json)
+        }
 
-      "must read CentralAssessment from its name" in {
-        JsString(CENTRAL_ASSESSMENT_JSON).validate[MainTransactionType] mustBe JsSuccess(MainTransactionType.CentralAssessment)
+        s"must read $transactionType from its name" in {
+          JsString(json).validate[MainTransactionType] mustBe JsSuccess(transactionType)
+        }
       }
 
       MainTransactionType.all.foreach { transactionType =>
