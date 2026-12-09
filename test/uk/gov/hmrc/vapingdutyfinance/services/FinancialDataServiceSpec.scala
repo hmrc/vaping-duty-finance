@@ -490,13 +490,7 @@ class FinancialDataServiceSpec extends SpecBase {
           ))
         )
 
-        val response = testResponse.copy(
-          success = testResponse.success.copy(
-            financialData = testResponse.success.financialData.map(fd =>
-              fd.copy(documentDetails = Some(Seq(docWithCentralAssessment)))
-            )
-          )
-        )
+        val response = responseWith(docWithCentralAssessment)
 
         when(mockConnector.getFinancialData(any(), any(), any())(using any()))
           .thenReturn(Future.successful(response))
@@ -527,13 +521,7 @@ class FinancialDataServiceSpec extends SpecBase {
           ))
         )
 
-        val response = testResponse.copy(
-          success = testResponse.success.copy(
-            financialData = testResponse.success.financialData.map(fd =>
-              fd.copy(documentDetails = Some(Seq(docWithPeriod)))
-            )
-          )
-        )
+        val response = responseWith(docWithPeriod)
 
         when(mockConnector.getFinancialData(any(), any(), any())(using any()))
           .thenReturn(Future.successful(response))
@@ -555,13 +543,7 @@ class FinancialDataServiceSpec extends SpecBase {
           ))
         )
 
-        val response = testResponse.copy(
-          success = testResponse.success.copy(
-            financialData = testResponse.success.financialData.map(fd =>
-              fd.copy(documentDetails = Some(Seq(docWithoutPeriod)))
-            )
-          )
-        )
+        val response = responseWith(docWithoutPeriod)
 
         when(mockConnector.getFinancialData(any(), any(), any())(using any()))
           .thenReturn(Future.successful(response))

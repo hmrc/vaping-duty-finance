@@ -124,6 +124,13 @@ trait TestData {
     )
   )
 
+  def responseWith(docs: DocumentDetails*): FinancialDataResponse =
+    testResponse.copy(
+      success = testResponse.success.copy(
+        financialData = testResponse.success.financialData.map(_.copy(documentDetails = Some(docs)))
+      )
+    )
+
   val testOutstandingPayment: OutstandingPayment = OutstandingPayment(
     chargeReference = Some("XP001286394838"),
     amountDue = BigDecimal("100.0"),
