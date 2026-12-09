@@ -94,7 +94,9 @@ class FinancialDataService @Inject()(
             amountDue       = doc.documentOutstandingAmount.getOrElse(BigDecimal(0)),
             dueDate         = firstLineItem.netDueDate,
             status          = determineStatus(firstLineItem.netDueDate),
-            mainTransaction = mainTransactionType
+            mainTransaction = mainTransactionType,
+            periodKey       = firstLineItem.periodKey,
+            periodFromDate  = firstLineItem.periodFromDate
           )
         }
         .orElse {

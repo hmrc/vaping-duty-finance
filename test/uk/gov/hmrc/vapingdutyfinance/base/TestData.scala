@@ -124,12 +124,21 @@ trait TestData {
     )
   )
 
+  def responseWith(docs: DocumentDetails*): FinancialDataResponse =
+    testResponse.copy(
+      success = testResponse.success.copy(
+        financialData = testResponse.success.financialData.map(_.copy(documentDetails = Some(docs)))
+      )
+    )
+
   val testOutstandingPayment: OutstandingPayment = OutstandingPayment(
     chargeReference = Some("XP001286394838"),
     amountDue = BigDecimal("100.0"),
     dueDate = Some(LocalDate.of(2026, 10, 1)),
     status = PaymentStatus.Due,
-    mainTransaction = MainTransactionType.Return
+    mainTransaction = MainTransactionType.Return,
+    periodKey = testDocWithOutstanding.lineItemDetails.flatMap(_.headOption).flatMap(_.periodKey),
+    periodFromDate = testDocWithOutstanding.lineItemDetails.flatMap(_.headOption).flatMap(_.periodFromDate)
   )
   
   val testPaymentOnAccount: PaymentOnAccount = PaymentOnAccount(

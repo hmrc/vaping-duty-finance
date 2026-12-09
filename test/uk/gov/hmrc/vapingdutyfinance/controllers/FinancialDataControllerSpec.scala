@@ -26,6 +26,7 @@ import uk.gov.hmrc.vapingdutyfinance.base.SpecBase
 import uk.gov.hmrc.vapingdutyfinance.models.PaymentsResponse
 import uk.gov.hmrc.vapingdutyfinance.services.FinancialDataService
 
+import java.time.LocalDate
 import scala.concurrent.Future
 
 class FinancialDataControllerSpec extends SpecBase {
@@ -49,6 +50,19 @@ class FinancialDataControllerSpec extends SpecBase {
 
         status(result) mustBe Status.OK
         contentAsJson(result) mustBe Json.toJson(testPaymentsResponse)
+      }
+
+      "return 200 OK with the period key and period from date on each outstanding payment" in {
+        when(mockService.getPayments(eqTo(testVpdId), any(), any())(using any()))
+          .thenReturn(Future.successful(testPaymentsResponse))
+
+        val request = FakeRequest(GET, routes.FinancialDataController.getPayments(None, None).url)
+        val result = controller.getPayments(None, None)(request)
+
+        status(result) mustBe Status.OK
+        val outstanding = (contentAsJson(result) \ "outstanding")(0)
+        (outstanding \ "periodKey").asOpt[String] mustBe testOutstandingPayment.periodKey
+        (outstanding \ "periodFromDate").asOpt[LocalDate] mustBe testOutstandingPayment.periodFromDate
       }
 
       "return 200 OK with empty sections when no payments exist" in {
