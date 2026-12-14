@@ -558,6 +558,48 @@ class FinancialDataServiceSpec extends SpecBase {
         }
       }
 
+      Seq(
+        "period key"       -> testDocWithOutstanding.lineItemDetails.get.head.copy(periodKey = None),
+        "period from date" -> testDocWithOutstanding.lineItemDetails.get.head.copy(periodFromDate = None)
+      ).foreach { case (missingField, lineItemWithoutPeriod) =>
+        s"drop a central assessment with no $missingField and keep the other outstanding payments" in {
+          val centralAssessmentWithoutPeriod = testDocWithOutstanding.copy(
+            chargeReferenceNumber = Some("XC001286394841"),
+            lineItemDetails = Some(Seq(
+              lineItemWithoutPeriod.copy(mainTransaction = Some(MainTransactionType.CentralAssessment.code))
+            ))
+          )
+
+          when(mockConnector.getFinancialData(any(), any(), any())(using any()))
+            .thenReturn(Future.successful(responseWith(centralAssessmentWithoutPeriod, testDocWithOutstanding)))
+
+          whenReady(service.getPayments(testVpdId, Some(LocalDate.of(2024, 1, 1)), Some(LocalDate.of(2024, 12, 31)))) { result =>
+            result.outstanding mustBe Seq(testOutstandingPayment)
+          }
+        }
+      }
+
+      "keep a central assessment interest charge with no period" in {
+        val interestWithoutPeriod = testDocWithOutstanding.copy(
+          lineItemDetails = Some(Seq(
+            testDocWithOutstanding.lineItemDetails.get.head.copy(
+              mainTransaction = Some(MainTransactionType.CentralAssessmentInterest.code),
+              periodKey = None,
+              periodFromDate = None
+            )
+          ))
+        )
+
+        when(mockConnector.getFinancialData(any(), any(), any())(using any()))
+          .thenReturn(Future.successful(responseWith(interestWithoutPeriod)))
+
+        whenReady(service.getPayments(testVpdId, Some(LocalDate.of(2024, 1, 1)), Some(LocalDate.of(2024, 12, 31)))) { result =>
+          result.outstanding must have size 1
+          result.outstanding.head.mainTransaction mustBe MainTransactionType.CentralAssessmentInterest
+          result.outstanding.head.periodKey mustBe None
+        }
+      }
+
       "treat payment on account with VPD contract object as payment on account" in {
         val response = testResponse.copy(
           success = testResponse.success.copy(

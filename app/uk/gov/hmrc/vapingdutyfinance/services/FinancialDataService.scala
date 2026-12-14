@@ -32,6 +32,8 @@ class FinancialDataService @Inject()(
                                       clock: Clock
                                     )(using ExecutionContext) extends Logging {
 
+  private val UNKNOWN_CHARGE_REFERENCE = "unknown"
+
   def getPayments(
                    vpdId: String,
                    dateFrom: Option[LocalDate],
@@ -57,6 +59,7 @@ class FinancialDataService @Inject()(
     val outstanding = outstandingAndCleared
       .filter(_.documentOutstandingAmount.exists(_ != 0))
       .flatMap(toOutstandingPayments)
+      .filter(hasRequiredPeriod)
 
     val cleared = outstandingAndCleared
       .filter(_.documentClearedAmount.exists(_ > 0))
@@ -103,12 +106,25 @@ class FinancialDataService @Inject()(
           firstLineItem.mainTransaction.foreach { code =>
             logger.error(
               s"Unknown or non-displayable main transaction code '$code' for charge reference " +
-                s"${doc.chargeReferenceNumber.getOrElse("unknown")} - dropping outstanding payment"
+                s"${doc.chargeReferenceNumber.getOrElse(UNKNOWN_CHARGE_REFERENCE)} - dropping outstanding payment"
             )
           }
           None
         }
     }.toSeq
+
+  private def hasRequiredPeriod(payment: OutstandingPayment): Boolean = {
+    val isMissingPeriod = payment.mainTransaction == MainTransactionType.CentralAssessment &&
+      (payment.periodKey.isEmpty || payment.periodFromDate.isEmpty)
+
+    if (isMissingPeriod) {
+      logger.error(
+        "[FinancialDataService][hasRequiredPeriod] Central assessment for charge reference " +
+          s"${payment.chargeReference.getOrElse(UNKNOWN_CHARGE_REFERENCE)} has no period key or period from date - dropping outstanding payment"
+      )
+    }
+    !isMissingPeriod
+  }
 
   private def toClearedPayments(doc: DocumentDetails): Seq[ClearedPayment] =
     Seq(
