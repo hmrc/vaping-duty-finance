@@ -50,6 +50,21 @@ class FinancialDataController @Inject()(
       }
   }
 
+  def getTransactions(
+                       dateFrom: Option[String],
+                       dateTo: Option[String]
+                     ): Action[AnyContent] = authorised.async { implicit request =>
+    val parsedDateFrom = dateFrom.flatMap(parseDate)
+    val parsedDateTo = dateTo.flatMap(parseDate)
+
+    service.getTransactions(request.vpdId, parsedDateFrom, parsedDateTo)
+      .map(transactions => Ok(Json.toJson(transactions)))
+      .recover { case ex =>
+        logger.error(s"Error retrieving transactions for vpdId=${request.vpdId}: ${ex.getMessage}", ex)
+        InternalServerError(Json.obj("error" -> "An error occurred while retrieving financial data"))
+      }
+  }
+
   private def parseDate(dateString: String): Option[LocalDate] = {
     try {
       Some(LocalDate.parse(dateString))

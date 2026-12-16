@@ -23,7 +23,8 @@ import play.api.libs.json.Json
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
 import uk.gov.hmrc.vapingdutyfinance.base.SpecBase
-import uk.gov.hmrc.vapingdutyfinance.models.PaymentsResponse
+import uk.gov.hmrc.vapingdutyfinance.models.{MainTransactionType, PaymentsResponse}
+import uk.gov.hmrc.vapingdutyfinance.models.transactions.{FinancialTransaction, FinancialTransactionsResponse}
 import uk.gov.hmrc.vapingdutyfinance.services.FinancialDataService
 
 import java.time.LocalDate
@@ -110,6 +111,67 @@ class FinancialDataControllerSpec extends SpecBase {
         val result = controller.getPayments(Some("invalid-date"), Some("2024-12-31"))(request)
 
         status(result) mustBe Status.OK
+      }
+    }
+
+    "getTransactions must" - {
+      "return 200 OK with every transaction when service returns success" in {
+        when(mockService.getTransactions(eqTo(testVpdId), any(), any())(using any()))
+          .thenReturn(Future.successful(testTransactionsResponse))
+
+        val request = FakeRequest(GET, routes.FinancialDataController.getTransactions(None, None).url)
+        val result = controller.getTransactions(None, None)(request)
+
+        status(result) mustBe Status.OK
+        contentAsJson(result) mustBe Json.toJson(testTransactionsResponse)
+      }
+
+      "return 200 OK with the main transaction code of each transaction" in {
+        when(mockService.getTransactions(eqTo(testVpdId), any(), any())(using any()))
+          .thenReturn(Future.successful(testTransactionsResponse))
+
+        val request = FakeRequest(GET, routes.FinancialDataController.getTransactions(None, None).url)
+        val result = controller.getTransactions(None, None)(request)
+
+        status(result) mustBe Status.OK
+        val transactions = contentAsJson(result) \ "transactions"
+        (transactions(0) \ FinancialTransaction.MAIN_TRANSACTION_FIELD).as[String] mustBe MainTransactionType.Return.code
+        (transactions(1) \ FinancialTransaction.MAIN_TRANSACTION_FIELD).as[String] mustBe MainTransactionType.PaymentOnAccount.code
+      }
+
+      "return 200 OK with no transactions when none exist" in {
+        when(mockService.getTransactions(eqTo(testVpdId), any(), any())(using any()))
+          .thenReturn(Future.successful(FinancialTransactionsResponse.empty))
+
+        val request = FakeRequest(GET, routes.FinancialDataController.getTransactions(None, None).url)
+        val result = controller.getTransactions(None, None)(request)
+
+        status(result) mustBe Status.OK
+        contentAsJson(result) mustBe Json.toJson(FinancialTransactionsResponse.empty)
+      }
+
+      "return 500 Internal Server Error when service fails" in {
+        when(mockService.getTransactions(eqTo(testVpdId), any(), any())(using any()))
+          .thenReturn(Future.failed(new RuntimeException("Service error")))
+
+        val request = FakeRequest(GET, routes.FinancialDataController.getTransactions(None, None).url)
+        val result = controller.getTransactions(None, None)(request)
+
+        status(result) mustBe Status.INTERNAL_SERVER_ERROR
+        (contentAsJson(result) \ "error").as[String] mustBe "An error occurred while retrieving financial data"
+      }
+
+      "handle invalid date format gracefully" in {
+        when(mockService.getTransactions(eqTo(testVpdId), any(), any())(using any()))
+          .thenReturn(Future.successful(testTransactionsResponse))
+
+        val request =
+          FakeRequest(GET, routes.FinancialDataController.getTransactions(Some("invalid-date"), Some("2024-12-31")).url)
+
+        val result = controller.getTransactions(Some("invalid-date"), Some("2024-12-31"))(request)
+
+        status(result) mustBe Status.OK
+        contentAsJson(result) mustBe Json.toJson(testTransactionsResponse)
       }
     }
   }

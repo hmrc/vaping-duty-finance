@@ -19,6 +19,7 @@ package uk.gov.hmrc.vapingdutyfinance.base
 import uk.gov.hmrc.vapingdutyfinance.models.{ClearedPayment, MainTransactionType, OutstandingPayment, PaymentOnAccount, PaymentStatus, PaymentsResponse}
 import uk.gov.hmrc.vapingdutyfinance.models.financialdata.{DocumentDetails, FinancialData, FinancialDataResponse, FinancialDataSuccess, LineItemDetails, RegimeTotalisation, Totalisation}
 import uk.gov.hmrc.vapingdutyfinance.models.payments.{StartPaymentRequest, StartPaymentResponse}
+import uk.gov.hmrc.vapingdutyfinance.models.transactions.{FinancialTransactionsResponse, PaymentOnAccountTransaction, ReturnTransaction}
 
 import java.time.{Clock, Instant, LocalDate, ZoneId}
 
@@ -156,6 +157,40 @@ trait TestData {
     outstanding = Seq(testOutstandingPayment),
     paymentOnAccount = Seq(testPaymentOnAccount),
     cleared = Seq(testClearedPayment),
+    totalAccountBalance = sampleRegimeTotalisation.totalAccountBalance
+  )
+
+  // Transactions built from testDocWithOutstanding, testDocWithCleared and testDocUnallocated, with no view processing applied
+  val testOutstandingReturnTransaction: ReturnTransaction = ReturnTransaction(
+    chargeReference = testDocWithOutstanding.chargeReferenceNumber,
+    outstandingAmount = BigDecimal("100.0"),
+    clearedAmount = BigDecimal("0.0"),
+    clearedDate = None,
+    dueDate = Some(LocalDate.of(2026, 10, 1)),
+    periodKey = Some("26KJ"),
+    periodFromDate = Some(LocalDate.of(2026, 10, 1))
+  )
+
+  val testClearedReturnTransaction: ReturnTransaction = testOutstandingReturnTransaction.copy(
+    chargeReference = testDocWithCleared.chargeReferenceNumber,
+    outstandingAmount = BigDecimal("0.0"),
+    clearedAmount = BigDecimal("100.0"),
+    clearedDate = Some(LocalDate.of(2026, 10, 5))
+  )
+
+  val testPaymentOnAccountTransaction: PaymentOnAccountTransaction = PaymentOnAccountTransaction(
+    chargeReference = None,
+    outstandingAmount = BigDecimal("0"),
+    clearedAmount = BigDecimal("0"),
+    clearedDate = None,
+    dueDate = Some(LocalDate.of(2026, 10, 1)),
+    totalAmount = BigDecimal("50.0"),
+    postingDate = Some(LocalDate.of(2026, 10, 1)),
+    contractObjectType = Some("ZVPD")
+  )
+
+  val testTransactionsResponse: FinancialTransactionsResponse = FinancialTransactionsResponse(
+    transactions = Seq(testOutstandingReturnTransaction, testPaymentOnAccountTransaction, testClearedReturnTransaction),
     totalAccountBalance = sampleRegimeTotalisation.totalAccountBalance
   )
 

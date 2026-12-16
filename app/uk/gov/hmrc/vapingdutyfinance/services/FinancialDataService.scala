@@ -21,6 +21,7 @@ import uk.gov.hmrc.http.HeaderCarrier
 import uk.gov.hmrc.vapingdutyfinance.connectors.FinancialDataConnector
 import uk.gov.hmrc.vapingdutyfinance.models.*
 import uk.gov.hmrc.vapingdutyfinance.models.financialdata.*
+import uk.gov.hmrc.vapingdutyfinance.models.transactions.*
 
 import java.time.{Clock, LocalDate}
 import javax.inject.{Inject, Singleton}
@@ -32,20 +33,123 @@ class FinancialDataService @Inject()(
                                       clock: Clock
                                     )(using ExecutionContext) extends Logging {
 
-  private val UNKNOWN_CHARGE_REFERENCE = "unknown"
+  private val UNKNOWN_CHARGE_REFERENCE    = "unknown"
+  private val TO_TRANSACTION_LOG_PREFIX   = "[FinancialDataService][toTransaction]"
+  private val DROPPING_TRANSACTION_SUFFIX = "- dropping transaction"
 
   def getPayments(
                    vpdId: String,
                    dateFrom: Option[LocalDate],
                    dateTo: Option[LocalDate]
-                 )(using HeaderCarrier): Future[PaymentsResponse] = {
-    // Simple values for initial launch. Will be updated with pagination for 2027
-    val effectiveDateFrom = dateFrom.getOrElse(LocalDate.now(clock).minusYears(1)) // 12 months back
-    val effectiveDateTo   = dateTo  .getOrElse(LocalDate.now(clock)) //NOW
+                 )(using HeaderCarrier): Future[PaymentsResponse] =
+    getFinancialData(vpdId, dateFrom, dateTo).map(response => transformToPayments(response))
+
+  def getTransactions(
+                       vpdId: String,
+                       dateFrom: Option[LocalDate],
+                       dateTo: Option[LocalDate]
+                     )(using HeaderCarrier): Future[FinancialTransactionsResponse] =
+    getFinancialData(vpdId, dateFrom, dateTo).map(response => transformToTransactions(response))
+
+  private def getFinancialData(
+                                vpdId: String,
+                                dateFrom: Option[LocalDate],
+                                dateTo: Option[LocalDate]
+                              )(using HeaderCarrier): Future[FinancialDataResponse] = {
+    val effectiveDateFrom = dateFrom.getOrElse(LocalDate.now(clock).minusYears(1))
+    val effectiveDateTo   = dateTo  .getOrElse(LocalDate.now(clock))
 
     connector.getFinancialData(vpdId, effectiveDateFrom, effectiveDateTo)
-      .map(response => transformToPayments(response))
   }
+
+  private def transformToTransactions(response: FinancialDataResponse): FinancialTransactionsResponse =
+    FinancialTransactionsResponse(
+      transactions        = documentsOf(response).flatMap(toTransaction),
+      totalAccountBalance = totalAccountBalanceOf(response)
+    )
+
+  private def toTransaction(doc: DocumentDetails): Option[FinancialTransaction] =
+    lineItems(doc).headOption.flatMap { firstLineItem =>
+      val chargeReference   = doc.chargeReferenceNumber
+      val outstandingAmount = doc.documentOutstandingAmount.getOrElse(BigDecimal(0))
+      val clearedAmount     = doc.documentClearedAmount.getOrElse(BigDecimal(0))
+      val clearedDate       = mostRecentPaymentDate(doc)
+      val dueDate           = firstLineItem.netDueDate
+
+      firstLineItem.mainTransaction.flatMap(MainTransactionType.fromCode).map {
+        case MainTransactionType.Return =>
+          ReturnTransaction(
+            chargeReference,
+            outstandingAmount,
+            clearedAmount,
+            clearedDate,
+            dueDate,
+            firstLineItem.periodKey,
+            firstLineItem.periodFromDate
+          )
+        case MainTransactionType.LatePaymentInterest =>
+          LatePaymentInterestTransaction(
+            chargeReference,
+            outstandingAmount,
+            clearedAmount,
+            clearedDate,
+            dueDate
+          )
+        case MainTransactionType.CentralAssessment =>
+          CentralAssessmentTransaction(
+            chargeReference,
+            outstandingAmount,
+            clearedAmount,
+            clearedDate,
+            dueDate,
+            firstLineItem.periodKey,
+            firstLineItem.periodFromDate
+          )
+        case MainTransactionType.CentralAssessmentInterest =>
+          CentralAssessmentInterestTransaction(
+            chargeReference,
+            outstandingAmount,
+            clearedAmount,
+            clearedDate,
+            dueDate
+          )
+        case MainTransactionType.PaymentOnAccount =>
+          PaymentOnAccountTransaction(
+            chargeReference,
+            outstandingAmount,
+            clearedAmount,
+            clearedDate,
+            dueDate,
+            doc.documentTotalAmount.getOrElse(BigDecimal(0)),
+            doc.postingDate,
+            doc.contractObjectType
+          )
+      }.orElse {
+        val chargeReferenceForLog = chargeReference.getOrElse(UNKNOWN_CHARGE_REFERENCE)
+        firstLineItem.mainTransaction match {
+          case Some(code) =>
+            logger.error(
+              s"$TO_TRANSACTION_LOG_PREFIX Unknown main transaction code '$code' for charge reference " +
+                s"$chargeReferenceForLog $DROPPING_TRANSACTION_SUFFIX"
+            )
+          case None =>
+            logger.error(
+              s"$TO_TRANSACTION_LOG_PREFIX Missing main transaction code for charge reference " +
+                s"$chargeReferenceForLog $DROPPING_TRANSACTION_SUFFIX"
+            )
+        }
+        None
+      }
+    }
+
+  private def documentsOf(response: FinancialDataResponse): Seq[DocumentDetails] =
+    response.success.financialData.flatMap(_.documentDetails).getOrElse(Seq.empty)
+
+  private def totalAccountBalanceOf(response: FinancialDataResponse): Option[BigDecimal] =
+    response.success.financialData
+      .flatMap(_.totalisation)
+      .flatMap(_.regimeTotalisation)
+      .flatMap(_.totalAccountBalance)
 
   private def transformToPayments(response: FinancialDataResponse): PaymentsResponse = {
     val documents = response.success.financialData.flatMap(_.documentDetails).getOrElse(Seq.empty)
