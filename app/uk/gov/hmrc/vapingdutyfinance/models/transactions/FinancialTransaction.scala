@@ -21,7 +21,9 @@ import uk.gov.hmrc.vapingdutyfinance.models.MainTransactionType
 
 import java.time.LocalDate
 
-sealed trait FinancialTransaction {
+sealed trait FinancialTransaction
+
+sealed trait Charge extends FinancialTransaction {
   def chargeReference: Option[String]
   def outstandingAmount: BigDecimal
   def clearedAmount: BigDecimal
@@ -37,7 +39,7 @@ final case class Return(
   dueDate: Option[LocalDate],
   periodKey: Option[String],
   periodFromDate: Option[LocalDate]
-) extends FinancialTransaction
+) extends Charge
 
 final case class LatePaymentInterest(
   chargeReference: Option[String],
@@ -45,7 +47,7 @@ final case class LatePaymentInterest(
   clearedAmount: BigDecimal,
   clearedDate: Option[LocalDate],
   dueDate: Option[LocalDate]
-) extends FinancialTransaction
+) extends Charge
 
 final case class CentralAssessment(
   chargeReference: Option[String],
@@ -55,7 +57,7 @@ final case class CentralAssessment(
   dueDate: Option[LocalDate],
   periodKey: Option[String],
   periodFromDate: Option[LocalDate]
-) extends FinancialTransaction
+) extends Charge
 
 final case class CentralAssessmentInterest(
   chargeReference: Option[String],
@@ -63,7 +65,7 @@ final case class CentralAssessmentInterest(
   clearedAmount: BigDecimal,
   clearedDate: Option[LocalDate],
   dueDate: Option[LocalDate]
-) extends FinancialTransaction
+) extends Charge
 
 final case class PaymentOnAccount(
   chargeReference: Option[String],
