@@ -41,6 +41,8 @@ class FinancialDataService @Inject()(
   private val NET_DUE_DATE_FIELD          = "netDueDate"
   private val PERIOD_KEY_FIELD            = "periodKey"
   private val PERIOD_FROM_DATE_FIELD      = "periodFromDate"
+  private val DOCUMENT_TOTAL_AMOUNT_FIELD = "documentTotalAmount"
+  private val POSTING_DATE_FIELD          = "postingDate"
 
   def getPayments(
                    vpdId: String,
@@ -138,10 +140,10 @@ class FinancialDataService @Inject()(
             )
           }
         case Some(MainTransactionType.PaymentOnAccount) =>
-          Some(PaymentOnAccountTransaction(
-            doc.documentTotalAmount.getOrElse(BigDecimal(0)),
-            doc.postingDate
-          ))
+          for {
+            totalAmount <- required(doc.documentTotalAmount, DOCUMENT_TOTAL_AMOUNT_FIELD, doc)
+            postingDate <- required(doc.postingDate, POSTING_DATE_FIELD, doc)
+          } yield PaymentOnAccountTransaction(totalAmount, postingDate)
         case None =>
           val chargeReferenceForLog = chargeReferenceForLogOf(doc)
           firstLineItem.mainTransaction match {

@@ -815,6 +815,18 @@ class FinancialDataServiceSpec extends SpecBase {
         }
       }
 
+      "drop a 0060 document with no total amount" in {
+        whenReady(transactionsFor(testDocUnallocated.copy(documentTotalAmount = None))) { result =>
+          result.transactions mustBe empty
+        }
+      }
+
+      "drop a 0060 document with no posting date" in {
+        whenReady(transactionsFor(testDocUnallocated.copy(postingDate = None))) { result =>
+          result.transactions mustBe empty
+        }
+      }
+
       "drop a charge document that is not on the VPD contract object" in {
         whenReady(transactionsFor(testDocWithOutstanding.copy(contractObjectType = Some(NON_VPD_CONTRACT_OBJECT_TYPE)))) { result =>
           result.transactions mustBe empty

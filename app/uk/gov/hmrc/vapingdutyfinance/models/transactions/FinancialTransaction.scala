@@ -69,7 +69,7 @@ final case class CentralAssessmentInterest(
 
 final case class PaymentOnAccount(
   totalAmount: BigDecimal,
-  postingDate: Option[LocalDate]
+  postingDate: LocalDate
 ) extends FinancialTransaction
 
 object Return {

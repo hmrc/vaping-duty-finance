@@ -185,7 +185,7 @@ trait TestData {
 
   val testPaymentOnAccountTransaction: PaymentOnAccountTransaction = PaymentOnAccountTransaction(
     totalAmount = BigDecimal("50.0"),
-    postingDate = Some(LocalDate.of(2026, 10, 1))
+    postingDate = LocalDate.of(2026, 10, 1)
   )
 
   val testTransactionsResponse: FinancialTransactionsResponse = FinancialTransactionsResponse(
