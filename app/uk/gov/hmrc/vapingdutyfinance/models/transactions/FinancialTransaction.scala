@@ -37,8 +37,8 @@ final case class Return(
   clearedAmount: BigDecimal,
   clearedDate: Option[LocalDate],
   dueDate: LocalDate,
-  periodKey: Option[String],
-  periodFromDate: Option[LocalDate]
+  periodKey: String,
+  periodFromDate: LocalDate
 ) extends Charge
 
 final case class LatePaymentInterest(
@@ -55,8 +55,8 @@ final case class CentralAssessment(
   clearedAmount: BigDecimal,
   clearedDate: Option[LocalDate],
   dueDate: LocalDate,
-  periodKey: Option[String],
-  periodFromDate: Option[LocalDate]
+  periodKey: String,
+  periodFromDate: LocalDate
 ) extends Charge
 
 final case class CentralAssessmentInterest(

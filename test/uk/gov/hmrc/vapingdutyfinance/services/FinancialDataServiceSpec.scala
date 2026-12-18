@@ -777,19 +777,19 @@ class FinancialDataServiceSpec extends SpecBase {
         }
       }
 
-      "return a central assessment transaction with no period when the document has none" in {
-        val doc = testDocWithOutstanding.copy(
-          lineItemDetails = Some(Seq(testDocWithOutstanding.lineItemDetails.get.head.copy(
-            mainTransaction = Some(MainTransactionType.CentralAssessment.code),
-            periodKey = None,
-            periodFromDate = None
-          )))
-        )
+      Seq(MainTransactionType.Return, MainTransactionType.CentralAssessment).foreach { mainTransaction =>
+        Seq(
+          "period key"       -> ((lineItem: LineItemDetails) => lineItem.copy(periodKey = None)),
+          "period from date" -> ((lineItem: LineItemDetails) => lineItem.copy(periodFromDate = None))
+        ).foreach { case (field, withoutField) =>
+          s"drop a ${mainTransaction.code} document with no $field" in {
+            val lineItem = testDocWithOutstanding.lineItemDetails.get.head.copy(mainTransaction = Some(mainTransaction.code))
+            val doc      = testDocWithOutstanding.copy(lineItemDetails = Some(Seq(withoutField(lineItem))))
 
-        whenReady(transactionsFor(doc)) { result =>
-          result.transactions mustBe Seq(CentralAssessment(
-            t.chargeReference, t.outstandingAmount, t.clearedAmount, t.clearedDate, t.dueDate, None, None
-          ))
+            whenReady(transactionsFor(doc)) { result =>
+              result.transactions mustBe empty
+            }
+          }
         }
       }
 

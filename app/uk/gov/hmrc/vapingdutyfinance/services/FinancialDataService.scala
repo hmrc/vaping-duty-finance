@@ -37,8 +37,10 @@ class FinancialDataService @Inject()(
   private val TO_TRANSACTION_LOG_PREFIX   = "[FinancialDataService][toTransaction]"
   private val DROPPING_TRANSACTION_SUFFIX = "- dropping transaction"
   private val VPD_CONTRACT_OBJECT_TYPE    = "ZVPD"
-  private val CHARGE_REFERENCE_FIELD = "chargeReferenceNumber"
-  private val NET_DUE_DATE_FIELD     = "netDueDate"
+  private val CHARGE_REFERENCE_FIELD      = "chargeReferenceNumber"
+  private val NET_DUE_DATE_FIELD          = "netDueDate"
+  private val PERIOD_KEY_FIELD            = "periodKey"
+  private val PERIOD_FROM_DATE_FIELD      = "periodFromDate"
 
   def getPayments(
                    vpdId: String,
@@ -83,17 +85,24 @@ class FinancialDataService @Inject()(
           dueDate         <- required(firstLineItem.netDueDate, NET_DUE_DATE_FIELD, doc)
         } yield build(chargeReference, dueDate)
 
+      def periodCharge(build: (String, LocalDate, String, LocalDate) => Charge): Option[Charge] =
+        for {
+          periodKey      <- required(firstLineItem.periodKey, PERIOD_KEY_FIELD, doc)
+          periodFromDate <- required(firstLineItem.periodFromDate, PERIOD_FROM_DATE_FIELD, doc)
+          built          <- charge((chargeReference, dueDate) => build(chargeReference, dueDate, periodKey, periodFromDate))
+        } yield built
+
       firstLineItem.mainTransaction.flatMap(MainTransactionType.fromCode) match {
         case Some(MainTransactionType.Return) =>
-          charge { (chargeReference, dueDate) =>
+          periodCharge { (chargeReference, dueDate, periodKey, periodFromDate) =>
             Return(
               chargeReference,
               outstandingAmount,
               clearedAmount,
               clearedDate,
               dueDate,
-              firstLineItem.periodKey,
-              firstLineItem.periodFromDate
+              periodKey,
+              periodFromDate
             )
           }
         case Some(MainTransactionType.LatePaymentInterest) =>
@@ -107,15 +116,15 @@ class FinancialDataService @Inject()(
             )
           }
         case Some(MainTransactionType.CentralAssessment) =>
-          charge { (chargeReference, dueDate) =>
+          periodCharge { (chargeReference, dueDate, periodKey, periodFromDate) =>
             CentralAssessment(
               chargeReference,
               outstandingAmount,
               clearedAmount,
               clearedDate,
               dueDate,
-              firstLineItem.periodKey,
-              firstLineItem.periodFromDate
+              periodKey,
+              periodFromDate
             )
           }
         case Some(MainTransactionType.CentralAssessmentInterest) =>

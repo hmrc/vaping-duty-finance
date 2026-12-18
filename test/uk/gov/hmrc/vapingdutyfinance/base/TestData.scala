@@ -57,6 +57,8 @@ trait TestData {
   // testOutstandingPayment/testClearedPayment/testPaymentOnAccountMainTransaction are what they transform into.
   val testOutstandingChargeReference = "XP001286394838"
   val testClearedChargeReference     = "XP001286394839"
+  val testPeriodKey                  = "26KJ"
+  val testPeriodFromDate             = LocalDate.of(2026, 10, 1)
 
   val testDocWithOutstanding: DocumentDetails = DocumentDetails(
     documentNumber = Some("187346702498"),
@@ -80,9 +82,9 @@ trait TestData {
       mainTransaction = Some("4060"),
       subTransaction = Some("3392"),
       chargeDescription = Some("VPD Return"),
-      periodFromDate = Some(LocalDate.of(2026, 10, 1)),
+      periodFromDate = Some(testPeriodFromDate),
       periodToDate = Some(LocalDate.of(2026, 12, 31)),
-      periodKey = Some("26KJ"),
+      periodKey = Some(testPeriodKey),
       netDueDate = Some(LocalDate.of(2026, 10, 1)),
       formBundleNumber = Some("125435934761"),
       statisticalKey = Some("1"),
@@ -170,8 +172,8 @@ trait TestData {
     clearedAmount = BigDecimal("0.0"),
     clearedDate = None,
     dueDate = LocalDate.of(2026, 10, 1),
-    periodKey = Some("26KJ"),
-    periodFromDate = Some(LocalDate.of(2026, 10, 1))
+    periodKey = testPeriodKey,
+    periodFromDate = testPeriodFromDate
   )
 
   val testClearedReturnTransaction: Return = testOutstandingReturnTransaction.copy(
