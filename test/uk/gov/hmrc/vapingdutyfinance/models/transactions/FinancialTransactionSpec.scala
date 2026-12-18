@@ -22,7 +22,9 @@ import uk.gov.hmrc.vapingdutyfinance.models.MainTransactionType
 
 class FinancialTransactionSpec extends SpecBase {
 
-  private val UNKNOWN_CODE = "9999"
+  private val UNKNOWN_CODE       = "9999"
+  private val TOTAL_AMOUNT_FIELD = "totalAmount"
+  private val POSTING_DATE_FIELD = "postingDate"
   private val t = testOutstandingReturnTransaction
 
   private val transactionsWithCode: Seq[(FinancialTransaction, String)] = Seq(
@@ -55,6 +57,11 @@ class FinancialTransactionSpec extends SpecBase {
 
       json.validate[FinancialTransaction] mustBe
         JsError(mainTransactionPath, FinancialTransaction.UNKNOWN_MAIN_TRANSACTION_ERROR)
+    }
+
+    "write a payment on account with only its total amount, posting date and main transaction code" in {
+      Json.toJsObject(testPaymentOnAccountTransaction: FinancialTransaction).keys mustBe
+        Set(TOTAL_AMOUNT_FIELD, POSTING_DATE_FIELD, FinancialTransaction.MAIN_TRANSACTION_FIELD)
     }
 
     "fail to read a transaction with no main transaction code" in {

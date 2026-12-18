@@ -68,14 +68,8 @@ final case class CentralAssessmentInterest(
 ) extends Charge
 
 final case class PaymentOnAccount(
-  chargeReference: Option[String],
-  outstandingAmount: BigDecimal,
-  clearedAmount: BigDecimal,
-  clearedDate: Option[LocalDate],
-  dueDate: Option[LocalDate],
   totalAmount: BigDecimal,
-  postingDate: Option[LocalDate],
-  contractObjectType: Option[String]
+  postingDate: Option[LocalDate]
 ) extends FinancialTransaction
 
 object Return {

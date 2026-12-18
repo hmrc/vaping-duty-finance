@@ -184,14 +184,8 @@ trait TestData {
   )
 
   val testPaymentOnAccountTransaction: PaymentOnAccountTransaction = PaymentOnAccountTransaction(
-    chargeReference = None,
-    outstandingAmount = BigDecimal("0"),
-    clearedAmount = BigDecimal("0"),
-    clearedDate = None,
-    dueDate = Some(LocalDate.of(2026, 10, 1)),
     totalAmount = BigDecimal("50.0"),
-    postingDate = Some(LocalDate.of(2026, 10, 1)),
-    contractObjectType = Some("ZVPD")
+    postingDate = Some(LocalDate.of(2026, 10, 1))
   )
 
   val testTransactionsResponse: FinancialTransactionsResponse = FinancialTransactionsResponse(

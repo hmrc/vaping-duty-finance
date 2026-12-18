@@ -139,14 +139,8 @@ class FinancialDataService @Inject()(
           }
         case Some(MainTransactionType.PaymentOnAccount) =>
           Some(PaymentOnAccountTransaction(
-            doc.chargeReferenceNumber,
-            outstandingAmount,
-            clearedAmount,
-            clearedDate,
-            firstLineItem.netDueDate,
             doc.documentTotalAmount.getOrElse(BigDecimal(0)),
-            doc.postingDate,
-            doc.contractObjectType
+            doc.postingDate
           ))
         case None =>
           val chargeReferenceForLog = chargeReferenceForLogOf(doc)

@@ -801,7 +801,7 @@ class FinancialDataServiceSpec extends SpecBase {
         }
       }
 
-      "return a payment on account transaction with its total, posting date and contract object type for a 0060 document" in {
+      "return a payment on account transaction with its total and posting date for a 0060 document" in {
         whenReady(transactionsFor(testDocUnallocated)) { result =>
           result.transactions mustBe Seq(testPaymentOnAccountTransaction)
         }
