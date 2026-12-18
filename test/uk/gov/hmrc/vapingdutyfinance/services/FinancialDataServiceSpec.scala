@@ -24,6 +24,7 @@ import uk.gov.hmrc.http.UpstreamErrorResponse
 import uk.gov.hmrc.vapingdutyfinance.base.SpecBase
 import uk.gov.hmrc.vapingdutyfinance.connectors.FinancialDataConnector
 import uk.gov.hmrc.vapingdutyfinance.models.financialdata.*
+import uk.gov.hmrc.vapingdutyfinance.models.transactions.*
 import uk.gov.hmrc.vapingdutyfinance.models.{MainTransactionType, PaymentStatus}
 
 import java.time.{Instant, LocalDate}
@@ -34,6 +35,32 @@ class FinancialDataServiceSpec extends SpecBase {
   val mockConnector: FinancialDataConnector = mock[FinancialDataConnector]
 
   val service = FinancialDataService(mockConnector, clock)
+
+  private val transactionsDateFrom         = Some(LocalDate.of(2024, 1, 1))
+  private val transactionsDateTo           = Some(LocalDate.of(2024, 12, 31))
+  private val UNKNOWN_CODE                 = "9999"
+  private val NON_VPD_CONTRACT_OBJECT_TYPE = "ZAPD"
+
+  private val chargeMainTransactions = Seq(
+    MainTransactionType.Return,
+    MainTransactionType.LatePaymentInterest,
+    MainTransactionType.CentralAssessment,
+    MainTransactionType.CentralAssessmentInterest
+  )
+
+  private def docWithMainTransaction(code: Option[String]): DocumentDetails =
+    testDocWithOutstanding.copy(
+      lineItemDetails = Some(Seq(testDocWithOutstanding.lineItemDetails.get.head.copy(mainTransaction = code)))
+    )
+
+  private def transactionsFor(docs: DocumentDetails*): Future[FinancialTransactionsResponse] = {
+    when(mockConnector.getFinancialData(any(), any(), any())(using any()))
+      .thenReturn(Future.successful(responseWith(docs*)))
+
+    service.getTransactions(testVpdId, transactionsDateFrom, transactionsDateTo)
+  }
+
+  private val t = testOutstandingReturnTransaction
 
   "FinancialDataService" - {
     "getPayments must" - {
@@ -723,6 +750,195 @@ class FinancialDataServiceSpec extends SpecBase {
           result.outstanding mustBe empty
           result.paymentOnAccount mustBe empty
           result.cleared mustBe empty
+        }
+      }
+    }
+
+    "getTransactions must" - {
+      "return a return transaction with its period for a 4060 document" in {
+        whenReady(transactionsFor(testDocWithOutstanding)) { result =>
+          result.transactions mustBe Seq(testOutstandingReturnTransaction)
+        }
+      }
+
+      "return a late payment interest transaction for a 4061 document" in {
+        whenReady(transactionsFor(docWithMainTransaction(Some(MainTransactionType.LatePaymentInterest.code)))) { result =>
+          result.transactions mustBe Seq(LatePaymentInterest(
+            t.chargeReference, t.outstandingAmount, t.clearedAmount, t.clearedDate, t.dueDate
+          ))
+        }
+      }
+
+      "return a central assessment transaction with its period for a 4062 document" in {
+        whenReady(transactionsFor(docWithMainTransaction(Some(MainTransactionType.CentralAssessment.code)))) { result =>
+          result.transactions mustBe Seq(CentralAssessment(
+            t.chargeReference, t.outstandingAmount, t.clearedAmount, t.clearedDate, t.dueDate, t.periodKey, t.periodFromDate
+          ))
+        }
+      }
+
+      Seq(MainTransactionType.Return, MainTransactionType.CentralAssessment).foreach { mainTransaction =>
+        Seq(
+          "period key"       -> ((lineItem: LineItemDetails) => lineItem.copy(periodKey = None)),
+          "period from date" -> ((lineItem: LineItemDetails) => lineItem.copy(periodFromDate = None))
+        ).foreach { case (field, withoutField) =>
+          s"drop a ${mainTransaction.code} document with no $field" in {
+            val lineItem = testDocWithOutstanding.lineItemDetails.get.head.copy(mainTransaction = Some(mainTransaction.code))
+            val doc      = testDocWithOutstanding.copy(lineItemDetails = Some(Seq(withoutField(lineItem))))
+
+            whenReady(transactionsFor(doc)) { result =>
+              result.transactions mustBe empty
+            }
+          }
+        }
+      }
+
+      "return a central assessment interest transaction for a 4063 document" in {
+        whenReady(transactionsFor(docWithMainTransaction(Some(MainTransactionType.CentralAssessmentInterest.code)))) { result =>
+          result.transactions mustBe Seq(CentralAssessmentInterest(
+            t.chargeReference, t.outstandingAmount, t.clearedAmount, t.clearedDate, t.dueDate
+          ))
+        }
+      }
+
+      "return a payment on account transaction with its total and posting date for a 0060 document" in {
+        whenReady(transactionsFor(testDocUnallocated)) { result =>
+          result.transactions mustBe Seq(testPaymentOnAccountTransaction)
+        }
+      }
+
+      Seq(Some(NON_VPD_CONTRACT_OBJECT_TYPE), None).foreach { contractObjectType =>
+        s"drop a 0060 document whose contract object type is $contractObjectType rather than the VPD one" in {
+          whenReady(transactionsFor(testDocUnallocated.copy(contractObjectType = contractObjectType))) { result =>
+            result.transactions mustBe empty
+          }
+        }
+      }
+
+      "drop a 0060 document with no total amount" in {
+        whenReady(transactionsFor(testDocUnallocated.copy(documentTotalAmount = None))) { result =>
+          result.transactions mustBe empty
+        }
+      }
+
+      "drop a 0060 document with no posting date" in {
+        whenReady(transactionsFor(testDocUnallocated.copy(postingDate = None))) { result =>
+          result.transactions mustBe empty
+        }
+      }
+
+      "drop a charge document that is not on the VPD contract object" in {
+        whenReady(transactionsFor(testDocWithOutstanding.copy(contractObjectType = Some(NON_VPD_CONTRACT_OBJECT_TYPE)))) { result =>
+          result.transactions mustBe empty
+        }
+      }
+
+      "keep VPD transactions alongside a dropped non-VPD payment on account" in {
+        val nonVpdDoc = testDocUnallocated.copy(contractObjectType = Some(NON_VPD_CONTRACT_OBJECT_TYPE))
+
+        whenReady(transactionsFor(testDocWithOutstanding, testDocUnallocated, nonVpdDoc)) { result =>
+          result.transactions mustBe Seq(testOutstandingReturnTransaction, testPaymentOnAccountTransaction)
+        }
+      }
+
+      "drop a document with an unrecognised main transaction code without failing the request" in {
+        whenReady(transactionsFor(docWithMainTransaction(Some(UNKNOWN_CODE)))) { result =>
+          result.transactions mustBe empty
+        }
+      }
+
+      "drop a document with no main transaction code without failing the request" in {
+        whenReady(transactionsFor(docWithMainTransaction(None))) { result =>
+          result.transactions mustBe empty
+        }
+      }
+
+      "keep known transactions alongside a dropped unrecognised one" in {
+        whenReady(transactionsFor(testDocWithOutstanding, docWithMainTransaction(Some(UNKNOWN_CODE)))) { result =>
+          result.transactions mustBe Seq(testOutstandingReturnTransaction)
+        }
+      }
+
+      chargeMainTransactions.foreach { mainTransaction =>
+        s"drop a ${mainTransaction.code} document with no charge reference" in {
+          whenReady(transactionsFor(docWithMainTransaction(Some(mainTransaction.code)).copy(chargeReferenceNumber = None))) { result =>
+            result.transactions mustBe empty
+          }
+        }
+
+        s"drop a ${mainTransaction.code} document with no due date" in {
+          val doc = docWithMainTransaction(Some(mainTransaction.code))
+          val noDueDate = doc.copy(lineItemDetails = Some(Seq(doc.lineItemDetails.get.head.copy(netDueDate = None))))
+
+          whenReady(transactionsFor(noDueDate)) { result =>
+            result.transactions mustBe empty
+          }
+        }
+      }
+
+      "keep valid charges alongside a dropped charge with no charge reference" in {
+        whenReady(transactionsFor(testDocWithOutstanding.copy(chargeReferenceNumber = None), testDocWithCleared)) { result =>
+          result.transactions mustBe Seq(testClearedReturnTransaction)
+        }
+      }
+
+      "keep the signed outstanding amount of a document with a negative amount" in {
+        val negativeAmount = BigDecimal("-100.0")
+
+        whenReady(transactionsFor(testDocWithOutstanding.copy(documentOutstandingAmount = Some(negativeAmount)))) { result =>
+          result.transactions mustBe Seq(testOutstandingReturnTransaction.copy(outstandingAmount = negativeAmount))
+        }
+      }
+
+      "return both amounts and the latest cleared date for a partially paid document" in {
+        val lineItem = testDocWithOutstanding.lineItemDetails.get.head
+        val doc = testDocWithOutstanding.copy(
+          documentOutstandingAmount = Some(BigDecimal("40.0")),
+          documentClearedAmount = Some(BigDecimal("60.0")),
+          lineItemDetails = Some(Seq(
+            lineItem.copy(clearingDate = Some(LocalDate.of(2026, 10, 3))),
+            lineItem.copy(clearingDate = Some(LocalDate.of(2026, 10, 7)))
+          ))
+        )
+
+        whenReady(transactionsFor(doc)) { result =>
+          result.transactions mustBe Seq(testOutstandingReturnTransaction.copy(
+            outstandingAmount = BigDecimal("40.0"),
+            clearedAmount = BigDecimal("60.0"),
+            clearedDate = Some(LocalDate.of(2026, 10, 7))
+          ))
+        }
+      }
+
+      "return every VPD document, in the order received, with the total account balance" in {
+        whenReady(transactionsFor(testDocWithOutstanding, testDocUnallocated, testDocWithCleared)) { result =>
+          result mustBe testTransactionsResponse
+        }
+      }
+
+      "drop a document with no line items" in {
+        whenReady(transactionsFor(testDocWithOutstanding.copy(lineItemDetails = None), testDocWithCleared)) { result =>
+          result.transactions mustBe Seq(testClearedReturnTransaction)
+        }
+      }
+
+      "return no transactions and no balance when financial data is absent" in {
+        val noData = testResponse.copy(success = testResponse.success.copy(financialData = None))
+        when(mockConnector.getFinancialData(any(), any(), any())(using any()))
+          .thenReturn(Future.successful(noData))
+
+        whenReady(service.getTransactions(testVpdId, transactionsDateFrom, transactionsDateTo)) { result =>
+          result mustBe FinancialTransactionsResponse.empty
+        }
+      }
+
+      "propagate failure when connector fails" in {
+        val exception = UpstreamErrorResponse("API error", INTERNAL_SERVER_ERROR)
+        when(mockConnector.getFinancialData(any(), any(), any())(using any()))
+          .thenReturn(Future.failed(exception))
+
+        whenReady(service.getTransactions(testVpdId, transactionsDateFrom, transactionsDateTo).failed) { ex =>
+          ex mustBe exception
         }
       }
     }

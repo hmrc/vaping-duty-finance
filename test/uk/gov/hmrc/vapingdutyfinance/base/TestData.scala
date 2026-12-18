@@ -19,6 +19,7 @@ package uk.gov.hmrc.vapingdutyfinance.base
 import uk.gov.hmrc.vapingdutyfinance.models.{ClearedPayment, MainTransactionType, OutstandingPayment, PaymentOnAccount, PaymentStatus, PaymentsResponse}
 import uk.gov.hmrc.vapingdutyfinance.models.financialdata.{DocumentDetails, FinancialData, FinancialDataResponse, FinancialDataSuccess, LineItemDetails, RegimeTotalisation, Totalisation}
 import uk.gov.hmrc.vapingdutyfinance.models.payments.{StartPaymentRequest, StartPaymentResponse}
+import uk.gov.hmrc.vapingdutyfinance.models.transactions.{FinancialTransactionsResponse, PaymentOnAccount as PaymentOnAccountTransaction, Return}
 
 import java.time.{Clock, Instant, LocalDate, ZoneId}
 
@@ -54,10 +55,15 @@ trait TestData {
   // Payment fixtures shared between FinancialDataServiceSpec and FinancialDataControllerSpec.
   // testDocWithOutstanding/testDocWithCleared/testDocUnallocated are the downstream API shape,
   // testOutstandingPayment/testClearedPayment/testPaymentOnAccountMainTransaction are what they transform into.
+  val testOutstandingChargeReference = "XP001286394838"
+  val testClearedChargeReference     = "XP001286394839"
+  val testPeriodKey                  = "26KJ"
+  val testPeriodFromDate             = LocalDate.of(2026, 10, 1)
+
   val testDocWithOutstanding: DocumentDetails = DocumentDetails(
     documentNumber = Some("187346702498"),
     documentType = Some("TRM New Charge"),
-    chargeReferenceNumber = Some("XP001286394838"),
+    chargeReferenceNumber = Some(testOutstandingChargeReference),
     businessPartnerNumber = Some("100893731"),
     contractAccountNumber = Some("900726630"),
     contractAccountCategory = Some("Excise"),
@@ -76,9 +82,9 @@ trait TestData {
       mainTransaction = Some("4060"),
       subTransaction = Some("3392"),
       chargeDescription = Some("VPD Return"),
-      periodFromDate = Some(LocalDate.of(2026, 10, 1)),
+      periodFromDate = Some(testPeriodFromDate),
       periodToDate = Some(LocalDate.of(2026, 12, 31)),
-      periodKey = Some("26KJ"),
+      periodKey = Some(testPeriodKey),
       netDueDate = Some(LocalDate.of(2026, 10, 1)),
       formBundleNumber = Some("125435934761"),
       statisticalKey = Some("1"),
@@ -93,7 +99,7 @@ trait TestData {
 
   val testDocWithCleared: DocumentDetails = testDocWithOutstanding.copy(
     documentNumber = Some("187346702499"),
-    chargeReferenceNumber = Some("XP001286394839"),
+    chargeReferenceNumber = Some(testClearedChargeReference),
     documentClearedAmount = Some(BigDecimal("100.0")),
     documentOutstandingAmount = Some(BigDecimal("0.0")),
     lineItemDetails = Some(Seq(
@@ -132,7 +138,7 @@ trait TestData {
     )
 
   val testOutstandingPayment: OutstandingPayment = OutstandingPayment(
-    chargeReference = Some("XP001286394838"),
+    chargeReference = Some(testOutstandingChargeReference),
     amountDue = BigDecimal("100.0"),
     dueDate = Some(LocalDate.of(2026, 10, 1)),
     status = PaymentStatus.Due,
@@ -147,7 +153,7 @@ trait TestData {
   )
   
   val testClearedPayment: ClearedPayment = ClearedPayment(
-    chargeReference = Some("XP001286394839"),
+    chargeReference = Some(testClearedChargeReference),
     amountPaid = BigDecimal("100.0"),
     clearedDate = Some(LocalDate.of(2026, 10, 5))
   )
@@ -156,6 +162,34 @@ trait TestData {
     outstanding = Seq(testOutstandingPayment),
     paymentOnAccount = Seq(testPaymentOnAccount),
     cleared = Seq(testClearedPayment),
+    totalAccountBalance = sampleRegimeTotalisation.totalAccountBalance
+  )
+
+  // Transactions built from testDocWithOutstanding, testDocWithCleared and testDocUnallocated, with no view processing applied
+  val testOutstandingReturnTransaction: Return = Return(
+    chargeReference = testOutstandingChargeReference,
+    outstandingAmount = BigDecimal("100.0"),
+    clearedAmount = BigDecimal("0.0"),
+    clearedDate = None,
+    dueDate = LocalDate.of(2026, 10, 1),
+    periodKey = testPeriodKey,
+    periodFromDate = testPeriodFromDate
+  )
+
+  val testClearedReturnTransaction: Return = testOutstandingReturnTransaction.copy(
+    chargeReference = testClearedChargeReference,
+    outstandingAmount = BigDecimal("0.0"),
+    clearedAmount = BigDecimal("100.0"),
+    clearedDate = Some(LocalDate.of(2026, 10, 5))
+  )
+
+  val testPaymentOnAccountTransaction: PaymentOnAccountTransaction = PaymentOnAccountTransaction(
+    totalAmount = BigDecimal("50.0"),
+    postingDate = LocalDate.of(2026, 10, 1)
+  )
+
+  val testTransactionsResponse: FinancialTransactionsResponse = FinancialTransactionsResponse(
+    transactions = Seq(testOutstandingReturnTransaction, testPaymentOnAccountTransaction, testClearedReturnTransaction),
     totalAccountBalance = sampleRegimeTotalisation.totalAccountBalance
   )
 

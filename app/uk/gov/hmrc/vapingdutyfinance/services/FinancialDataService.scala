@@ -21,6 +21,7 @@ import uk.gov.hmrc.http.HeaderCarrier
 import uk.gov.hmrc.vapingdutyfinance.connectors.FinancialDataConnector
 import uk.gov.hmrc.vapingdutyfinance.models.*
 import uk.gov.hmrc.vapingdutyfinance.models.financialdata.*
+import uk.gov.hmrc.vapingdutyfinance.models.transactions.{PaymentOnAccount as PaymentOnAccountTransaction, *}
 
 import java.time.{Clock, LocalDate}
 import javax.inject.{Inject, Singleton}
@@ -32,20 +33,154 @@ class FinancialDataService @Inject()(
                                       clock: Clock
                                     )(using ExecutionContext) extends Logging {
 
-  private val UNKNOWN_CHARGE_REFERENCE = "unknown"
+  private val UNKNOWN_CHARGE_REFERENCE    = "unknown"
+  private val TO_TRANSACTION_LOG_PREFIX   = "[FinancialDataService][toTransaction]"
+  private val DROPPING_TRANSACTION_SUFFIX = "- dropping transaction"
+  private val VPD_CONTRACT_OBJECT_TYPE    = "ZVPD"
+  private val CHARGE_REFERENCE_FIELD      = "chargeReferenceNumber"
+  private val NET_DUE_DATE_FIELD          = "netDueDate"
+  private val PERIOD_KEY_FIELD            = "periodKey"
+  private val PERIOD_FROM_DATE_FIELD      = "periodFromDate"
+  private val DOCUMENT_TOTAL_AMOUNT_FIELD = "documentTotalAmount"
+  private val POSTING_DATE_FIELD          = "postingDate"
 
   def getPayments(
                    vpdId: String,
                    dateFrom: Option[LocalDate],
                    dateTo: Option[LocalDate]
-                 )(using HeaderCarrier): Future[PaymentsResponse] = {
-    // Simple values for initial launch. Will be updated with pagination for 2027
-    val effectiveDateFrom = dateFrom.getOrElse(LocalDate.now(clock).minusYears(1)) // 12 months back
-    val effectiveDateTo   = dateTo  .getOrElse(LocalDate.now(clock)) //NOW
+                 )(using HeaderCarrier): Future[PaymentsResponse] =
+    getFinancialData(vpdId, dateFrom, dateTo).map(response => transformToPayments(response))
+
+  def getTransactions(
+                       vpdId: String,
+                       dateFrom: Option[LocalDate],
+                       dateTo: Option[LocalDate]
+                     )(using HeaderCarrier): Future[FinancialTransactionsResponse] =
+    getFinancialData(vpdId, dateFrom, dateTo).map(response => transformToTransactions(response))
+
+  private def getFinancialData(
+                                vpdId: String,
+                                dateFrom: Option[LocalDate],
+                                dateTo: Option[LocalDate]
+                              )(using HeaderCarrier): Future[FinancialDataResponse] = {
+    val effectiveDateFrom = dateFrom.getOrElse(LocalDate.now(clock).minusYears(1))
+    val effectiveDateTo   = dateTo  .getOrElse(LocalDate.now(clock))
 
     connector.getFinancialData(vpdId, effectiveDateFrom, effectiveDateTo)
-      .map(response => transformToPayments(response))
   }
+
+  private def transformToTransactions(response: FinancialDataResponse): FinancialTransactionsResponse =
+    FinancialTransactionsResponse(
+      transactions        = documentsOf(response).filter(isVpdRegime).flatMap(toTransaction),
+      totalAccountBalance = totalAccountBalanceOf(response)
+    )
+
+  private def toTransaction(doc: DocumentDetails): Option[FinancialTransaction] =
+    lineItems(doc).headOption.flatMap { firstLineItem =>
+      val outstandingAmount = doc.documentOutstandingAmount.getOrElse(BigDecimal(0))
+      val clearedAmount     = doc.documentClearedAmount.getOrElse(BigDecimal(0))
+      val clearedDate       = mostRecentPaymentDate(doc)
+
+      def charge(build: (String, LocalDate) => Charge): Option[Charge] =
+        for {
+          chargeReference <- required(doc.chargeReferenceNumber, CHARGE_REFERENCE_FIELD, doc)
+          dueDate         <- required(firstLineItem.netDueDate, NET_DUE_DATE_FIELD, doc)
+        } yield build(chargeReference, dueDate)
+
+      def periodCharge(build: (String, LocalDate, String, LocalDate) => Charge): Option[Charge] =
+        for {
+          periodKey      <- required(firstLineItem.periodKey, PERIOD_KEY_FIELD, doc)
+          periodFromDate <- required(firstLineItem.periodFromDate, PERIOD_FROM_DATE_FIELD, doc)
+          built          <- charge((chargeReference, dueDate) => build(chargeReference, dueDate, periodKey, periodFromDate))
+        } yield built
+
+      firstLineItem.mainTransaction.flatMap(MainTransactionType.fromCode) match {
+        case Some(MainTransactionType.Return) =>
+          periodCharge { (chargeReference, dueDate, periodKey, periodFromDate) =>
+            Return(
+              chargeReference,
+              outstandingAmount,
+              clearedAmount,
+              clearedDate,
+              dueDate,
+              periodKey,
+              periodFromDate
+            )
+          }
+        case Some(MainTransactionType.LatePaymentInterest) =>
+          charge { (chargeReference, dueDate) =>
+            LatePaymentInterest(
+              chargeReference,
+              outstandingAmount,
+              clearedAmount,
+              clearedDate,
+              dueDate
+            )
+          }
+        case Some(MainTransactionType.CentralAssessment) =>
+          periodCharge { (chargeReference, dueDate, periodKey, periodFromDate) =>
+            CentralAssessment(
+              chargeReference,
+              outstandingAmount,
+              clearedAmount,
+              clearedDate,
+              dueDate,
+              periodKey,
+              periodFromDate
+            )
+          }
+        case Some(MainTransactionType.CentralAssessmentInterest) =>
+          charge { (chargeReference, dueDate) =>
+            CentralAssessmentInterest(
+              chargeReference,
+              outstandingAmount,
+              clearedAmount,
+              clearedDate,
+              dueDate
+            )
+          }
+        case Some(MainTransactionType.PaymentOnAccount) =>
+          for {
+            totalAmount <- required(doc.documentTotalAmount, DOCUMENT_TOTAL_AMOUNT_FIELD, doc)
+            postingDate <- required(doc.postingDate, POSTING_DATE_FIELD, doc)
+          } yield PaymentOnAccountTransaction(totalAmount, postingDate)
+        case None =>
+          val chargeReferenceForLog = chargeReferenceForLogOf(doc)
+          firstLineItem.mainTransaction match {
+            case Some(code) =>
+              logger.error(
+                s"$TO_TRANSACTION_LOG_PREFIX Unknown main transaction code '$code' for charge reference " +
+                  s"$chargeReferenceForLog $DROPPING_TRANSACTION_SUFFIX"
+              )
+            case None =>
+              logger.error(
+                s"$TO_TRANSACTION_LOG_PREFIX Missing main transaction code for charge reference " +
+                  s"$chargeReferenceForLog $DROPPING_TRANSACTION_SUFFIX"
+              )
+          }
+          None
+      }
+    }
+
+  private def required[A](value: Option[A], field: String, doc: DocumentDetails): Option[A] =
+    value.orElse {
+      logger.error(
+        s"$TO_TRANSACTION_LOG_PREFIX Missing $field for charge reference ${chargeReferenceForLogOf(doc)} $DROPPING_TRANSACTION_SUFFIX"
+      )
+      None
+    }
+
+  private def chargeReferenceForLogOf(doc: DocumentDetails): String =
+    doc.chargeReferenceNumber.getOrElse(UNKNOWN_CHARGE_REFERENCE)
+
+  private def documentsOf(response: FinancialDataResponse): Seq[DocumentDetails] =
+    response.success.financialData.flatMap(_.documentDetails).getOrElse(Seq.empty)
+
+  private def totalAccountBalanceOf(response: FinancialDataResponse): Option[BigDecimal] =
+    response.success.financialData
+      .flatMap(_.totalisation)
+      .flatMap(_.regimeTotalisation)
+      .flatMap(_.totalAccountBalance)
 
   private def transformToPayments(response: FinancialDataResponse): PaymentsResponse = {
     val documents = response.success.financialData.flatMap(_.documentDetails).getOrElse(Seq.empty)
@@ -82,7 +217,7 @@ class FinancialDataService @Inject()(
     lineItem.mainTransaction.contains(MainTransactionType.PaymentOnAccount.code)
 
   private def isVpdRegime(doc: DocumentDetails): Boolean =
-    doc.contractObjectType.contains("ZVPD")
+    doc.contractObjectType.contains(VPD_CONTRACT_OBJECT_TYPE)
 
   private def isPaymentOnAccountDocument(doc: DocumentDetails): Boolean =
     lineItems(doc).exists(isPaymentOnAccount) && isVpdRegime(doc)
