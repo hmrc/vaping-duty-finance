@@ -36,6 +36,7 @@ class FinancialDataService @Inject()(
   private val UNKNOWN_CHARGE_REFERENCE    = "unknown"
   private val TO_TRANSACTION_LOG_PREFIX   = "[FinancialDataService][toTransaction]"
   private val DROPPING_TRANSACTION_SUFFIX = "- dropping transaction"
+  private val VPD_CONTRACT_OBJECT_TYPE    = "ZVPD"
 
   def getPayments(
                    vpdId: String,
@@ -64,7 +65,7 @@ class FinancialDataService @Inject()(
 
   private def transformToTransactions(response: FinancialDataResponse): FinancialTransactionsResponse =
     FinancialTransactionsResponse(
-      transactions        = documentsOf(response).flatMap(toTransaction),
+      transactions        = documentsOf(response).filter(isVpdRegime).flatMap(toTransaction),
       totalAccountBalance = totalAccountBalanceOf(response)
     )
 
@@ -186,7 +187,7 @@ class FinancialDataService @Inject()(
     lineItem.mainTransaction.contains(MainTransactionType.PaymentOnAccount.code)
 
   private def isVpdRegime(doc: DocumentDetails): Boolean =
-    doc.contractObjectType.contains("ZVPD")
+    doc.contractObjectType.contains(VPD_CONTRACT_OBJECT_TYPE)
 
   private def isPaymentOnAccountDocument(doc: DocumentDetails): Boolean =
     lineItems(doc).exists(isPaymentOnAccount) && isVpdRegime(doc)

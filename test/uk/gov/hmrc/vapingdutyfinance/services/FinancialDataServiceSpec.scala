@@ -36,9 +36,10 @@ class FinancialDataServiceSpec extends SpecBase {
 
   val service = FinancialDataService(mockConnector, clock)
 
-  private val transactionsDateFrom = Some(LocalDate.of(2024, 1, 1))
-  private val transactionsDateTo   = Some(LocalDate.of(2024, 12, 31))
-  private val UNKNOWN_CODE         = "9999"
+  private val transactionsDateFrom         = Some(LocalDate.of(2024, 1, 1))
+  private val transactionsDateTo           = Some(LocalDate.of(2024, 12, 31))
+  private val UNKNOWN_CODE                 = "9999"
+  private val NON_VPD_CONTRACT_OBJECT_TYPE = "ZAPD"
 
   private def docWithMainTransaction(code: Option[String]): DocumentDetails =
     testDocWithOutstanding.copy(
@@ -799,9 +800,25 @@ class FinancialDataServiceSpec extends SpecBase {
         }
       }
 
-      "return a payment on account transaction for a 0060 document that is not on the VPD contract object" in {
-        whenReady(transactionsFor(testDocUnallocated.copy(contractObjectType = None))) { result =>
-          result.transactions mustBe Seq(testPaymentOnAccountTransaction.copy(contractObjectType = None))
+      Seq(Some(NON_VPD_CONTRACT_OBJECT_TYPE), None).foreach { contractObjectType =>
+        s"drop a 0060 document whose contract object type is $contractObjectType rather than the VPD one" in {
+          whenReady(transactionsFor(testDocUnallocated.copy(contractObjectType = contractObjectType))) { result =>
+            result.transactions mustBe empty
+          }
+        }
+      }
+
+      "drop a charge document that is not on the VPD contract object" in {
+        whenReady(transactionsFor(testDocWithOutstanding.copy(contractObjectType = Some(NON_VPD_CONTRACT_OBJECT_TYPE)))) { result =>
+          result.transactions mustBe empty
+        }
+      }
+
+      "keep VPD transactions alongside a dropped non-VPD payment on account" in {
+        val nonVpdDoc = testDocUnallocated.copy(contractObjectType = Some(NON_VPD_CONTRACT_OBJECT_TYPE))
+
+        whenReady(transactionsFor(testDocWithOutstanding, testDocUnallocated, nonVpdDoc)) { result =>
+          result.transactions mustBe Seq(testOutstandingReturnTransaction, testPaymentOnAccountTransaction)
         }
       }
 
@@ -851,7 +868,7 @@ class FinancialDataServiceSpec extends SpecBase {
         }
       }
 
-      "return every document unfiltered, in the order received, with the total account balance" in {
+      "return every VPD document, in the order received, with the total account balance" in {
         whenReady(transactionsFor(testDocWithOutstanding, testDocUnallocated, testDocWithCleared)) { result =>
           result mustBe testTransactionsResponse
         }
