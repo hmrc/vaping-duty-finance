@@ -37,6 +37,8 @@ class FinancialDataService @Inject()(
   private val TO_TRANSACTION_LOG_PREFIX   = "[FinancialDataService][toTransaction]"
   private val DROPPING_TRANSACTION_SUFFIX = "- dropping transaction"
   private val VPD_CONTRACT_OBJECT_TYPE    = "ZVPD"
+  private val CHARGE_REFERENCE_FIELD = "chargeReferenceNumber"
+  private val NET_DUE_DATE_FIELD     = "netDueDate"
 
   def getPayments(
                    vpdId: String,
@@ -71,77 +73,100 @@ class FinancialDataService @Inject()(
 
   private def toTransaction(doc: DocumentDetails): Option[FinancialTransaction] =
     lineItems(doc).headOption.flatMap { firstLineItem =>
-      val chargeReference   = doc.chargeReferenceNumber
       val outstandingAmount = doc.documentOutstandingAmount.getOrElse(BigDecimal(0))
       val clearedAmount     = doc.documentClearedAmount.getOrElse(BigDecimal(0))
       val clearedDate       = mostRecentPaymentDate(doc)
-      val dueDate           = firstLineItem.netDueDate
 
-      firstLineItem.mainTransaction.flatMap(MainTransactionType.fromCode).map {
-        case MainTransactionType.Return =>
-          Return(
-            chargeReference,
+      def charge(build: (String, LocalDate) => Charge): Option[Charge] =
+        for {
+          chargeReference <- required(doc.chargeReferenceNumber, CHARGE_REFERENCE_FIELD, doc)
+          dueDate         <- required(firstLineItem.netDueDate, NET_DUE_DATE_FIELD, doc)
+        } yield build(chargeReference, dueDate)
+
+      firstLineItem.mainTransaction.flatMap(MainTransactionType.fromCode) match {
+        case Some(MainTransactionType.Return) =>
+          charge { (chargeReference, dueDate) =>
+            Return(
+              chargeReference,
+              outstandingAmount,
+              clearedAmount,
+              clearedDate,
+              dueDate,
+              firstLineItem.periodKey,
+              firstLineItem.periodFromDate
+            )
+          }
+        case Some(MainTransactionType.LatePaymentInterest) =>
+          charge { (chargeReference, dueDate) =>
+            LatePaymentInterest(
+              chargeReference,
+              outstandingAmount,
+              clearedAmount,
+              clearedDate,
+              dueDate
+            )
+          }
+        case Some(MainTransactionType.CentralAssessment) =>
+          charge { (chargeReference, dueDate) =>
+            CentralAssessment(
+              chargeReference,
+              outstandingAmount,
+              clearedAmount,
+              clearedDate,
+              dueDate,
+              firstLineItem.periodKey,
+              firstLineItem.periodFromDate
+            )
+          }
+        case Some(MainTransactionType.CentralAssessmentInterest) =>
+          charge { (chargeReference, dueDate) =>
+            CentralAssessmentInterest(
+              chargeReference,
+              outstandingAmount,
+              clearedAmount,
+              clearedDate,
+              dueDate
+            )
+          }
+        case Some(MainTransactionType.PaymentOnAccount) =>
+          Some(PaymentOnAccountTransaction(
+            doc.chargeReferenceNumber,
             outstandingAmount,
             clearedAmount,
             clearedDate,
-            dueDate,
-            firstLineItem.periodKey,
-            firstLineItem.periodFromDate
-          )
-        case MainTransactionType.LatePaymentInterest =>
-          LatePaymentInterest(
-            chargeReference,
-            outstandingAmount,
-            clearedAmount,
-            clearedDate,
-            dueDate
-          )
-        case MainTransactionType.CentralAssessment =>
-          CentralAssessment(
-            chargeReference,
-            outstandingAmount,
-            clearedAmount,
-            clearedDate,
-            dueDate,
-            firstLineItem.periodKey,
-            firstLineItem.periodFromDate
-          )
-        case MainTransactionType.CentralAssessmentInterest =>
-          CentralAssessmentInterest(
-            chargeReference,
-            outstandingAmount,
-            clearedAmount,
-            clearedDate,
-            dueDate
-          )
-        case MainTransactionType.PaymentOnAccount =>
-          PaymentOnAccountTransaction(
-            chargeReference,
-            outstandingAmount,
-            clearedAmount,
-            clearedDate,
-            dueDate,
+            firstLineItem.netDueDate,
             doc.documentTotalAmount.getOrElse(BigDecimal(0)),
             doc.postingDate,
             doc.contractObjectType
-          )
-      }.orElse {
-        val chargeReferenceForLog = chargeReference.getOrElse(UNKNOWN_CHARGE_REFERENCE)
-        firstLineItem.mainTransaction match {
-          case Some(code) =>
-            logger.error(
-              s"$TO_TRANSACTION_LOG_PREFIX Unknown main transaction code '$code' for charge reference " +
-                s"$chargeReferenceForLog $DROPPING_TRANSACTION_SUFFIX"
-            )
-          case None =>
-            logger.error(
-              s"$TO_TRANSACTION_LOG_PREFIX Missing main transaction code for charge reference " +
-                s"$chargeReferenceForLog $DROPPING_TRANSACTION_SUFFIX"
-            )
-        }
-        None
+          ))
+        case None =>
+          val chargeReferenceForLog = chargeReferenceForLogOf(doc)
+          firstLineItem.mainTransaction match {
+            case Some(code) =>
+              logger.error(
+                s"$TO_TRANSACTION_LOG_PREFIX Unknown main transaction code '$code' for charge reference " +
+                  s"$chargeReferenceForLog $DROPPING_TRANSACTION_SUFFIX"
+              )
+            case None =>
+              logger.error(
+                s"$TO_TRANSACTION_LOG_PREFIX Missing main transaction code for charge reference " +
+                  s"$chargeReferenceForLog $DROPPING_TRANSACTION_SUFFIX"
+              )
+          }
+          None
       }
     }
+
+  private def required[A](value: Option[A], field: String, doc: DocumentDetails): Option[A] =
+    value.orElse {
+      logger.error(
+        s"$TO_TRANSACTION_LOG_PREFIX Missing $field for charge reference ${chargeReferenceForLogOf(doc)} $DROPPING_TRANSACTION_SUFFIX"
+      )
+      None
+    }
+
+  private def chargeReferenceForLogOf(doc: DocumentDetails): String =
+    doc.chargeReferenceNumber.getOrElse(UNKNOWN_CHARGE_REFERENCE)
 
   private def documentsOf(response: FinancialDataResponse): Seq[DocumentDetails] =
     response.success.financialData.flatMap(_.documentDetails).getOrElse(Seq.empty)

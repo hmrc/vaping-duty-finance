@@ -41,6 +41,13 @@ class FinancialDataServiceSpec extends SpecBase {
   private val UNKNOWN_CODE                 = "9999"
   private val NON_VPD_CONTRACT_OBJECT_TYPE = "ZAPD"
 
+  private val chargeMainTransactions = Seq(
+    MainTransactionType.Return,
+    MainTransactionType.LatePaymentInterest,
+    MainTransactionType.CentralAssessment,
+    MainTransactionType.CentralAssessmentInterest
+  )
+
   private def docWithMainTransaction(code: Option[String]): DocumentDetails =
     testDocWithOutstanding.copy(
       lineItemDetails = Some(Seq(testDocWithOutstanding.lineItemDetails.get.head.copy(mainTransaction = code)))
@@ -837,6 +844,29 @@ class FinancialDataServiceSpec extends SpecBase {
       "keep known transactions alongside a dropped unrecognised one" in {
         whenReady(transactionsFor(testDocWithOutstanding, docWithMainTransaction(Some(UNKNOWN_CODE)))) { result =>
           result.transactions mustBe Seq(testOutstandingReturnTransaction)
+        }
+      }
+
+      chargeMainTransactions.foreach { mainTransaction =>
+        s"drop a ${mainTransaction.code} document with no charge reference" in {
+          whenReady(transactionsFor(docWithMainTransaction(Some(mainTransaction.code)).copy(chargeReferenceNumber = None))) { result =>
+            result.transactions mustBe empty
+          }
+        }
+
+        s"drop a ${mainTransaction.code} document with no due date" in {
+          val doc = docWithMainTransaction(Some(mainTransaction.code))
+          val noDueDate = doc.copy(lineItemDetails = Some(Seq(doc.lineItemDetails.get.head.copy(netDueDate = None))))
+
+          whenReady(transactionsFor(noDueDate)) { result =>
+            result.transactions mustBe empty
+          }
+        }
+      }
+
+      "keep valid charges alongside a dropped charge with no charge reference" in {
+        whenReady(transactionsFor(testDocWithOutstanding.copy(chargeReferenceNumber = None), testDocWithCleared)) { result =>
+          result.transactions mustBe Seq(testClearedReturnTransaction)
         }
       }
 

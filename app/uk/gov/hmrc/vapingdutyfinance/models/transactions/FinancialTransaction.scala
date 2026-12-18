@@ -24,47 +24,47 @@ import java.time.LocalDate
 sealed trait FinancialTransaction
 
 sealed trait Charge extends FinancialTransaction {
-  def chargeReference: Option[String]
+  def chargeReference: String
   def outstandingAmount: BigDecimal
   def clearedAmount: BigDecimal
   def clearedDate: Option[LocalDate]
-  def dueDate: Option[LocalDate]
+  def dueDate: LocalDate
 }
 
 final case class Return(
-  chargeReference: Option[String],
+  chargeReference: String,
   outstandingAmount: BigDecimal,
   clearedAmount: BigDecimal,
   clearedDate: Option[LocalDate],
-  dueDate: Option[LocalDate],
+  dueDate: LocalDate,
   periodKey: Option[String],
   periodFromDate: Option[LocalDate]
 ) extends Charge
 
 final case class LatePaymentInterest(
-  chargeReference: Option[String],
+  chargeReference: String,
   outstandingAmount: BigDecimal,
   clearedAmount: BigDecimal,
   clearedDate: Option[LocalDate],
-  dueDate: Option[LocalDate]
+  dueDate: LocalDate
 ) extends Charge
 
 final case class CentralAssessment(
-  chargeReference: Option[String],
+  chargeReference: String,
   outstandingAmount: BigDecimal,
   clearedAmount: BigDecimal,
   clearedDate: Option[LocalDate],
-  dueDate: Option[LocalDate],
+  dueDate: LocalDate,
   periodKey: Option[String],
   periodFromDate: Option[LocalDate]
 ) extends Charge
 
 final case class CentralAssessmentInterest(
-  chargeReference: Option[String],
+  chargeReference: String,
   outstandingAmount: BigDecimal,
   clearedAmount: BigDecimal,
   clearedDate: Option[LocalDate],
-  dueDate: Option[LocalDate]
+  dueDate: LocalDate
 ) extends Charge
 
 final case class PaymentOnAccount(

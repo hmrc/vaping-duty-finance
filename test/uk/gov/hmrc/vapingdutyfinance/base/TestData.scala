@@ -55,10 +55,13 @@ trait TestData {
   // Payment fixtures shared between FinancialDataServiceSpec and FinancialDataControllerSpec.
   // testDocWithOutstanding/testDocWithCleared/testDocUnallocated are the downstream API shape,
   // testOutstandingPayment/testClearedPayment/testPaymentOnAccountMainTransaction are what they transform into.
+  val testOutstandingChargeReference = "XP001286394838"
+  val testClearedChargeReference     = "XP001286394839"
+
   val testDocWithOutstanding: DocumentDetails = DocumentDetails(
     documentNumber = Some("187346702498"),
     documentType = Some("TRM New Charge"),
-    chargeReferenceNumber = Some("XP001286394838"),
+    chargeReferenceNumber = Some(testOutstandingChargeReference),
     businessPartnerNumber = Some("100893731"),
     contractAccountNumber = Some("900726630"),
     contractAccountCategory = Some("Excise"),
@@ -94,7 +97,7 @@ trait TestData {
 
   val testDocWithCleared: DocumentDetails = testDocWithOutstanding.copy(
     documentNumber = Some("187346702499"),
-    chargeReferenceNumber = Some("XP001286394839"),
+    chargeReferenceNumber = Some(testClearedChargeReference),
     documentClearedAmount = Some(BigDecimal("100.0")),
     documentOutstandingAmount = Some(BigDecimal("0.0")),
     lineItemDetails = Some(Seq(
@@ -133,7 +136,7 @@ trait TestData {
     )
 
   val testOutstandingPayment: OutstandingPayment = OutstandingPayment(
-    chargeReference = Some("XP001286394838"),
+    chargeReference = Some(testOutstandingChargeReference),
     amountDue = BigDecimal("100.0"),
     dueDate = Some(LocalDate.of(2026, 10, 1)),
     status = PaymentStatus.Due,
@@ -148,7 +151,7 @@ trait TestData {
   )
   
   val testClearedPayment: ClearedPayment = ClearedPayment(
-    chargeReference = Some("XP001286394839"),
+    chargeReference = Some(testClearedChargeReference),
     amountPaid = BigDecimal("100.0"),
     clearedDate = Some(LocalDate.of(2026, 10, 5))
   )
@@ -162,17 +165,17 @@ trait TestData {
 
   // Transactions built from testDocWithOutstanding, testDocWithCleared and testDocUnallocated, with no view processing applied
   val testOutstandingReturnTransaction: Return = Return(
-    chargeReference = testDocWithOutstanding.chargeReferenceNumber,
+    chargeReference = testOutstandingChargeReference,
     outstandingAmount = BigDecimal("100.0"),
     clearedAmount = BigDecimal("0.0"),
     clearedDate = None,
-    dueDate = Some(LocalDate.of(2026, 10, 1)),
+    dueDate = LocalDate.of(2026, 10, 1),
     periodKey = Some("26KJ"),
     periodFromDate = Some(LocalDate.of(2026, 10, 1))
   )
 
   val testClearedReturnTransaction: Return = testOutstandingReturnTransaction.copy(
-    chargeReference = testDocWithCleared.chargeReferenceNumber,
+    chargeReference = testClearedChargeReference,
     outstandingAmount = BigDecimal("0.0"),
     clearedAmount = BigDecimal("100.0"),
     clearedDate = Some(LocalDate.of(2026, 10, 5))
