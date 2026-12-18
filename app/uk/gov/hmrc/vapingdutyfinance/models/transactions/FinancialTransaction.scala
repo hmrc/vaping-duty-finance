@@ -23,13 +23,7 @@ import java.time.LocalDate
 
 sealed trait FinancialTransaction
 
-sealed trait Charge extends FinancialTransaction {
-  def chargeReference: String
-  def outstandingAmount: BigDecimal
-  def clearedAmount: BigDecimal
-  def clearedDate: Option[LocalDate]
-  def dueDate: LocalDate
-}
+sealed trait Charge extends FinancialTransaction
 
 final case class Return(
   chargeReference: String,
