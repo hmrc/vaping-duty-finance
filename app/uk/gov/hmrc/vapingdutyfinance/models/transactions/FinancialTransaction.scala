@@ -29,71 +29,71 @@ sealed trait FinancialTransaction {
   def dueDate: Option[LocalDate]
 }
 
-final case class ReturnTransaction(
-                                    chargeReference: Option[String],
-                                    outstandingAmount: BigDecimal,
-                                    clearedAmount: BigDecimal,
-                                    clearedDate: Option[LocalDate],
-                                    dueDate: Option[LocalDate],
-                                    periodKey: Option[String],
-                                    periodFromDate: Option[LocalDate]
-                                  ) extends FinancialTransaction
+final case class Return(
+  chargeReference: Option[String],
+  outstandingAmount: BigDecimal,
+  clearedAmount: BigDecimal,
+  clearedDate: Option[LocalDate],
+  dueDate: Option[LocalDate],
+  periodKey: Option[String],
+  periodFromDate: Option[LocalDate]
+) extends FinancialTransaction
 
-final case class LatePaymentInterestTransaction(
-                                                 chargeReference: Option[String],
-                                                 outstandingAmount: BigDecimal,
-                                                 clearedAmount: BigDecimal,
-                                                 clearedDate: Option[LocalDate],
-                                                 dueDate: Option[LocalDate]
-                                               ) extends FinancialTransaction
+final case class LatePaymentInterest(
+  chargeReference: Option[String],
+  outstandingAmount: BigDecimal,
+  clearedAmount: BigDecimal,
+  clearedDate: Option[LocalDate],
+  dueDate: Option[LocalDate]
+) extends FinancialTransaction
 
-final case class CentralAssessmentTransaction(
-                                               chargeReference: Option[String],
-                                               outstandingAmount: BigDecimal,
-                                               clearedAmount: BigDecimal,
-                                               clearedDate: Option[LocalDate],
-                                               dueDate: Option[LocalDate],
-                                               periodKey: Option[String],
-                                               periodFromDate: Option[LocalDate]
-                                             ) extends FinancialTransaction
+final case class CentralAssessment(
+  chargeReference: Option[String],
+  outstandingAmount: BigDecimal,
+  clearedAmount: BigDecimal,
+  clearedDate: Option[LocalDate],
+  dueDate: Option[LocalDate],
+  periodKey: Option[String],
+  periodFromDate: Option[LocalDate]
+) extends FinancialTransaction
 
-final case class CentralAssessmentInterestTransaction(
-                                                       chargeReference: Option[String],
-                                                       outstandingAmount: BigDecimal,
-                                                       clearedAmount: BigDecimal,
-                                                       clearedDate: Option[LocalDate],
-                                                       dueDate: Option[LocalDate]
-                                                     ) extends FinancialTransaction
+final case class CentralAssessmentInterest(
+  chargeReference: Option[String],
+  outstandingAmount: BigDecimal,
+  clearedAmount: BigDecimal,
+  clearedDate: Option[LocalDate],
+  dueDate: Option[LocalDate]
+) extends FinancialTransaction
 
-final case class PaymentOnAccountTransaction(
-                                              chargeReference: Option[String],
-                                              outstandingAmount: BigDecimal,
-                                              clearedAmount: BigDecimal,
-                                              clearedDate: Option[LocalDate],
-                                              dueDate: Option[LocalDate],
-                                              totalAmount: BigDecimal,
-                                              postingDate: Option[LocalDate],
-                                              contractObjectType: Option[String]
-                                            ) extends FinancialTransaction
+final case class PaymentOnAccount(
+  chargeReference: Option[String],
+  outstandingAmount: BigDecimal,
+  clearedAmount: BigDecimal,
+  clearedDate: Option[LocalDate],
+  dueDate: Option[LocalDate],
+  totalAmount: BigDecimal,
+  postingDate: Option[LocalDate],
+  contractObjectType: Option[String]
+) extends FinancialTransaction
 
-object ReturnTransaction {
-  given format: OFormat[ReturnTransaction] = Json.format[ReturnTransaction]
+object Return {
+  given format: OFormat[Return] = Json.format[Return]
 }
 
-object LatePaymentInterestTransaction {
-  given format: OFormat[LatePaymentInterestTransaction] = Json.format[LatePaymentInterestTransaction]
+object LatePaymentInterest {
+  given format: OFormat[LatePaymentInterest] = Json.format[LatePaymentInterest]
 }
 
-object CentralAssessmentTransaction {
-  given format: OFormat[CentralAssessmentTransaction] = Json.format[CentralAssessmentTransaction]
+object CentralAssessment {
+  given format: OFormat[CentralAssessment] = Json.format[CentralAssessment]
 }
 
-object CentralAssessmentInterestTransaction {
-  given format: OFormat[CentralAssessmentInterestTransaction] = Json.format[CentralAssessmentInterestTransaction]
+object CentralAssessmentInterest {
+  given format: OFormat[CentralAssessmentInterest] = Json.format[CentralAssessmentInterest]
 }
 
-object PaymentOnAccountTransaction {
-  given format: OFormat[PaymentOnAccountTransaction] = Json.format[PaymentOnAccountTransaction]
+object PaymentOnAccount {
+  given format: OFormat[PaymentOnAccount] = Json.format[PaymentOnAccount]
 }
 
 object FinancialTransaction {
@@ -112,21 +112,21 @@ object FinancialTransaction {
   given format: OFormat[FinancialTransaction] = new OFormat[FinancialTransaction] {
     override def reads(json: JsValue): JsResult[FinancialTransaction] =
       (json \ MAIN_TRANSACTION_FIELD).validateOpt[String].flatMap {
-        case Some(RETURN_CODE)                      => json.validate[ReturnTransaction]
-        case Some(LATE_PAYMENT_INTEREST_CODE)       => json.validate[LatePaymentInterestTransaction]
-        case Some(CENTRAL_ASSESSMENT_CODE)          => json.validate[CentralAssessmentTransaction]
-        case Some(CENTRAL_ASSESSMENT_INTEREST_CODE) => json.validate[CentralAssessmentInterestTransaction]
-        case Some(PAYMENT_ON_ACCOUNT_CODE)          => json.validate[PaymentOnAccountTransaction]
+        case Some(RETURN_CODE)                      => json.validate[Return]
+        case Some(LATE_PAYMENT_INTEREST_CODE)       => json.validate[LatePaymentInterest]
+        case Some(CENTRAL_ASSESSMENT_CODE)          => json.validate[CentralAssessment]
+        case Some(CENTRAL_ASSESSMENT_INTEREST_CODE) => json.validate[CentralAssessmentInterest]
+        case Some(PAYMENT_ON_ACCOUNT_CODE)          => json.validate[PaymentOnAccount]
         case Some(_)                                => JsError(mainTransactionPath, UNKNOWN_MAIN_TRANSACTION_ERROR)
         case None                                   => JsError(mainTransactionPath, MISSING_MAIN_TRANSACTION_ERROR)
       }
 
     override def writes(transaction: FinancialTransaction): JsObject = transaction match {
-      case t: ReturnTransaction                    => withCode(Json.toJsObject(t), RETURN_CODE)
-      case t: LatePaymentInterestTransaction       => withCode(Json.toJsObject(t), LATE_PAYMENT_INTEREST_CODE)
-      case t: CentralAssessmentTransaction         => withCode(Json.toJsObject(t), CENTRAL_ASSESSMENT_CODE)
-      case t: CentralAssessmentInterestTransaction => withCode(Json.toJsObject(t), CENTRAL_ASSESSMENT_INTEREST_CODE)
-      case t: PaymentOnAccountTransaction          => withCode(Json.toJsObject(t), PAYMENT_ON_ACCOUNT_CODE)
+      case t: Return                    => withCode(Json.toJsObject(t), RETURN_CODE)
+      case t: LatePaymentInterest       => withCode(Json.toJsObject(t), LATE_PAYMENT_INTEREST_CODE)
+      case t: CentralAssessment         => withCode(Json.toJsObject(t), CENTRAL_ASSESSMENT_CODE)
+      case t: CentralAssessmentInterest => withCode(Json.toJsObject(t), CENTRAL_ASSESSMENT_INTEREST_CODE)
+      case t: PaymentOnAccount          => withCode(Json.toJsObject(t), PAYMENT_ON_ACCOUNT_CODE)
     }
 
     private val mainTransactionPath: JsPath = JsPath \ MAIN_TRANSACTION_FIELD

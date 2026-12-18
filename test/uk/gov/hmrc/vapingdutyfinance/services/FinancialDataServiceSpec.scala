@@ -756,7 +756,7 @@ class FinancialDataServiceSpec extends SpecBase {
 
       "return a late payment interest transaction for a 4061 document" in {
         whenReady(transactionsFor(docWithMainTransaction(Some(MainTransactionType.LatePaymentInterest.code)))) { result =>
-          result.transactions mustBe Seq(LatePaymentInterestTransaction(
+          result.transactions mustBe Seq(LatePaymentInterest(
             t.chargeReference, t.outstandingAmount, t.clearedAmount, t.clearedDate, t.dueDate
           ))
         }
@@ -764,7 +764,7 @@ class FinancialDataServiceSpec extends SpecBase {
 
       "return a central assessment transaction with its period for a 4062 document" in {
         whenReady(transactionsFor(docWithMainTransaction(Some(MainTransactionType.CentralAssessment.code)))) { result =>
-          result.transactions mustBe Seq(CentralAssessmentTransaction(
+          result.transactions mustBe Seq(CentralAssessment(
             t.chargeReference, t.outstandingAmount, t.clearedAmount, t.clearedDate, t.dueDate, t.periodKey, t.periodFromDate
           ))
         }
@@ -780,7 +780,7 @@ class FinancialDataServiceSpec extends SpecBase {
         )
 
         whenReady(transactionsFor(doc)) { result =>
-          result.transactions mustBe Seq(CentralAssessmentTransaction(
+          result.transactions mustBe Seq(CentralAssessment(
             t.chargeReference, t.outstandingAmount, t.clearedAmount, t.clearedDate, t.dueDate, None, None
           ))
         }
@@ -788,7 +788,7 @@ class FinancialDataServiceSpec extends SpecBase {
 
       "return a central assessment interest transaction for a 4063 document" in {
         whenReady(transactionsFor(docWithMainTransaction(Some(MainTransactionType.CentralAssessmentInterest.code)))) { result =>
-          result.transactions mustBe Seq(CentralAssessmentInterestTransaction(
+          result.transactions mustBe Seq(CentralAssessmentInterest(
             t.chargeReference, t.outstandingAmount, t.clearedAmount, t.clearedDate, t.dueDate
           ))
         }

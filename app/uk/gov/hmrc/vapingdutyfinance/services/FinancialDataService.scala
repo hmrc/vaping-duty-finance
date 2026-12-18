@@ -21,7 +21,7 @@ import uk.gov.hmrc.http.HeaderCarrier
 import uk.gov.hmrc.vapingdutyfinance.connectors.FinancialDataConnector
 import uk.gov.hmrc.vapingdutyfinance.models.*
 import uk.gov.hmrc.vapingdutyfinance.models.financialdata.*
-import uk.gov.hmrc.vapingdutyfinance.models.transactions.*
+import uk.gov.hmrc.vapingdutyfinance.models.transactions.{PaymentOnAccount as PaymentOnAccountTransaction, *}
 
 import java.time.{Clock, LocalDate}
 import javax.inject.{Inject, Singleton}
@@ -79,7 +79,7 @@ class FinancialDataService @Inject()(
 
       firstLineItem.mainTransaction.flatMap(MainTransactionType.fromCode).map {
         case MainTransactionType.Return =>
-          ReturnTransaction(
+          Return(
             chargeReference,
             outstandingAmount,
             clearedAmount,
@@ -89,7 +89,7 @@ class FinancialDataService @Inject()(
             firstLineItem.periodFromDate
           )
         case MainTransactionType.LatePaymentInterest =>
-          LatePaymentInterestTransaction(
+          LatePaymentInterest(
             chargeReference,
             outstandingAmount,
             clearedAmount,
@@ -97,7 +97,7 @@ class FinancialDataService @Inject()(
             dueDate
           )
         case MainTransactionType.CentralAssessment =>
-          CentralAssessmentTransaction(
+          CentralAssessment(
             chargeReference,
             outstandingAmount,
             clearedAmount,
@@ -107,7 +107,7 @@ class FinancialDataService @Inject()(
             firstLineItem.periodFromDate
           )
         case MainTransactionType.CentralAssessmentInterest =>
-          CentralAssessmentInterestTransaction(
+          CentralAssessmentInterest(
             chargeReference,
             outstandingAmount,
             clearedAmount,

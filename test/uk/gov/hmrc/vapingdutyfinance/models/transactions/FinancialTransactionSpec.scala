@@ -27,11 +27,11 @@ class FinancialTransactionSpec extends SpecBase {
 
   private val transactionsWithCode: Seq[(FinancialTransaction, String)] = Seq(
     t -> MainTransactionType.Return.code,
-    LatePaymentInterestTransaction(t.chargeReference, t.outstandingAmount, t.clearedAmount, t.clearedDate, t.dueDate) ->
+    LatePaymentInterest(t.chargeReference, t.outstandingAmount, t.clearedAmount, t.clearedDate, t.dueDate) ->
       MainTransactionType.LatePaymentInterest.code,
-    CentralAssessmentTransaction(t.chargeReference, t.outstandingAmount, t.clearedAmount, t.clearedDate, t.dueDate, t.periodKey, t.periodFromDate) ->
+    CentralAssessment(t.chargeReference, t.outstandingAmount, t.clearedAmount, t.clearedDate, t.dueDate, t.periodKey, t.periodFromDate) ->
       MainTransactionType.CentralAssessment.code,
-    CentralAssessmentInterestTransaction(t.chargeReference, t.outstandingAmount, t.clearedAmount, t.clearedDate, t.dueDate) ->
+    CentralAssessmentInterest(t.chargeReference, t.outstandingAmount, t.clearedAmount, t.clearedDate, t.dueDate) ->
       MainTransactionType.CentralAssessmentInterest.code,
     testPaymentOnAccountTransaction -> MainTransactionType.PaymentOnAccount.code
   )

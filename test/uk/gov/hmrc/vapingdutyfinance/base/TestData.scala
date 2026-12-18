@@ -19,7 +19,7 @@ package uk.gov.hmrc.vapingdutyfinance.base
 import uk.gov.hmrc.vapingdutyfinance.models.{ClearedPayment, MainTransactionType, OutstandingPayment, PaymentOnAccount, PaymentStatus, PaymentsResponse}
 import uk.gov.hmrc.vapingdutyfinance.models.financialdata.{DocumentDetails, FinancialData, FinancialDataResponse, FinancialDataSuccess, LineItemDetails, RegimeTotalisation, Totalisation}
 import uk.gov.hmrc.vapingdutyfinance.models.payments.{StartPaymentRequest, StartPaymentResponse}
-import uk.gov.hmrc.vapingdutyfinance.models.transactions.{FinancialTransactionsResponse, PaymentOnAccountTransaction, ReturnTransaction}
+import uk.gov.hmrc.vapingdutyfinance.models.transactions.{FinancialTransactionsResponse, PaymentOnAccount as PaymentOnAccountTransaction, Return}
 
 import java.time.{Clock, Instant, LocalDate, ZoneId}
 
@@ -161,7 +161,7 @@ trait TestData {
   )
 
   // Transactions built from testDocWithOutstanding, testDocWithCleared and testDocUnallocated, with no view processing applied
-  val testOutstandingReturnTransaction: ReturnTransaction = ReturnTransaction(
+  val testOutstandingReturnTransaction: Return = Return(
     chargeReference = testDocWithOutstanding.chargeReferenceNumber,
     outstandingAmount = BigDecimal("100.0"),
     clearedAmount = BigDecimal("0.0"),
@@ -171,7 +171,7 @@ trait TestData {
     periodFromDate = Some(LocalDate.of(2026, 10, 1))
   )
 
-  val testClearedReturnTransaction: ReturnTransaction = testOutstandingReturnTransaction.copy(
+  val testClearedReturnTransaction: Return = testOutstandingReturnTransaction.copy(
     chargeReference = testDocWithCleared.chargeReferenceNumber,
     outstandingAmount = BigDecimal("0.0"),
     clearedAmount = BigDecimal("100.0"),
